@@ -17,11 +17,12 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
 
 // Social links shown on the public welcome page (sql/159).
-const SOCIAL_FIELDS = ['website_url', 'facebook_url', 'youtube_url', 'instagram_url', 'tiktok_url', 'whatsapp_url'];
+const SOCIAL_FIELDS = ['website_url', 'facebook_url', 'youtube_url', 'youtube2_url', 'instagram_url', 'tiktok_url', 'whatsapp_url'];
 const SOCIAL_PLACEHOLDERS = {
   website_url: 'https://www.eglisevpd.com',
   facebook_url: 'https://www.facebook.com/…',
   youtube_url: 'https://www.youtube.com/@…',
+  youtube2_url: 'https://www.youtube.com/@…',
   instagram_url: 'https://www.instagram.com/…',
   tiktok_url: 'https://www.tiktok.com/@…',
   whatsapp_url: 'https://whatsapp.com/channel/…',
@@ -47,7 +48,7 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
 
   async function load() {
     bodyEl.innerHTML = `<p class="text-sm text-slate-500">${t('common.loading')}</p>`;
-    const { data, error } = await supabase.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, instagram_url, tiktok_url, whatsapp_url, live_schedule').eq('id', true).maybeSingle();
+    const { data, error } = await supabase.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, youtube2_url, instagram_url, tiktok_url, whatsapp_url, live_schedule').eq('id', true).maybeSingle();
     if (error) {
       bodyEl.innerHTML = `<p class="text-sm text-rose-600">${t('logo.failedToLoad', { message: error.message })}</p>`;
       return;
@@ -103,7 +104,8 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
       ${SOCIAL_FIELDS.map((f) => `
         <label class="block text-sm font-medium text-slate-600 mb-1">${t(`logo.social.${f}`)}</label>
         <input type="url" data-social="${f}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm mb-2" placeholder="${SOCIAL_PLACEHOLDERS[f]}" value="${escapeAttr(links[f] || '')}" />
-        ${f === 'youtube_url' ? `<p class="text-xs text-slate-400 -mt-1 mb-2">${t('logo.youtubeLiveHint')}</p>` : ''}`).join('')}
+        ${f === 'youtube_url' ? `<p class="text-xs text-slate-400 -mt-1 mb-2">${t('logo.youtubeLiveHint')}</p>` : ''}
+        ${f === 'youtube2_url' ? `<p class="text-xs text-slate-400 -mt-1 mb-2">${t('logo.youtube2Hint')}</p>` : ''}`).join('')}
       <h3 class="text-sm font-semibold text-slate-700 mt-4 mb-1">${t('logo.liveTimesTitle')}</h3>
       <p class="text-xs text-slate-400 mb-2">${t('logo.liveTimesHint')}</p>
       <div data-el="live-times" class="space-y-2 mb-2"></div>

@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   const until = new Date(now.getTime() + 56 * 86400000);
 
   const [branding, dates, events, sermons] = await Promise.all([
-    admin.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, instagram_url, tiktok_url, whatsapp_url').eq('id', true).maybeSingle(),
+    admin.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, youtube2_url, instagram_url, tiktok_url, whatsapp_url').eq('id', true).maybeSingle(),
     admin.from('church_program_dates')
       .select('date, program:church_programs!program_id ( title, description, is_special, flyer_storage_path )')
       .gte('date', ymd(now)).lte('date', ymd(until)).order('date').limit(60),
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       address: branding.data?.address || null,
       email: branding.data?.email || null,
       phone: branding.data?.phone || null,
-      social: Object.fromEntries(['website', 'facebook', 'youtube', 'instagram', 'tiktok', 'whatsapp']
+      social: Object.fromEntries(['website', 'facebook', 'youtube', 'youtube2', 'instagram', 'tiktok', 'whatsapp']
         .map((k) => [k, (branding.data as any)?.[`${k}_url`]])
         .filter(([, v]) => typeof v === 'string' && /^https:\/\/\S+$/.test(v))),
     },

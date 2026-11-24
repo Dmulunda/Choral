@@ -1,7 +1,8 @@
 // live-status: is the church's YouTube channel streaming right now?
 //
-// Reads the YouTube link saved in church_branding.youtube_url (Super
-// Admin Home -> Change Info), finds the channel, and checks the
+// Reads the YouTube links saved in church_branding.youtube_url and
+// youtube2_url (Super Admin Home -> Change Info; the first one wins
+// when both are live), finds each channel, and checks the
 // channel's /live page. Returns
 //   { configured, live, upcoming, video_id, title, starts_at, channel_url,
 //     schedule: [{ day: 0-6 (Sunday = 0), time: 'HH:MM' }], timezone }
@@ -79,26 +80,39 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-  const { data: branding } = await admin.from('church_branding').select('youtube_url, live_schedule, live_timezone').eq('id', true).maybeSingle();
-  const sourceUrl = (branding?.youtube_url || '').trim();
+  const { data: branding } = await admin.from('church_branding').select('youtube_url, youtube2_url, live_schedule, live_timezone').eq('id', true).maybeSingle();
+  // Up to two channels, checked in order: when both are live, the first
+  // one is shown.
+  const sources = [branding?.youtube_url, branding?.youtube2_url].map((u) => (u || '').trim()).filter(Boolean);
+  const sourceKey = sources.join(' | ');
   const schedule = { schedule: Array.isArray(branding?.live_schedule) ? branding.live_schedule : [], timezone: branding?.live_timezone || 'America/Toronto' };
-  if (!sourceUrl) return json({ configured: false, live: false, ...schedule });
+  if (!sources.length) return json({ configured: false, live: false, ...schedule });
 
   const { data: cache } = await admin.from('live_status_cache').select('*').eq('id', true).maybeSingle();
-  const fresh = cache && cache.source_url === sourceUrl && Date.now() - new Date(cache.checked_at).getTime() < CACHE_SECONDS * 1000;
+  const sameSources = cache && cache.source_url === sourceKey;
+  const fresh = sameSources && Date.now() - new Date(cache.checked_at).getTime() < CACHE_SECONDS * 1000;
   if (fresh) return json({ ...cache.payload, ...schedule });
 
-  let channelId = cache && cache.source_url === sourceUrl ? cache.channel_id : null;
+  // channel_id keeps the resolved ids of every source, comma-separated.
+  const cachedIds = sameSources && cache.channel_id ? String(cache.channel_id).split(',') : [];
+  const ids: (string | null)[] = [];
   let payload: Record<string, unknown>;
   try {
-    if (!channelId) channelId = await resolveChannelId(sourceUrl);
-    const channelUrl = channelId ? `https://www.youtube.com/channel/${channelId}` : sourceUrl;
-    payload = channelId
-      ? { configured: true, channel_url: channelUrl, ...(await checkLive(channelId)) }
-      : { configured: true, channel_url: sourceUrl, live: false, error: 'channel_not_found' };
+    for (let i = 0; i < sources.length; i += 1) ids.push(cachedIds[i] || await resolveChannelId(sources[i]));
+    const firstUrl = ids[0] ? `https://www.youtube.com/channel/${ids[0]}` : sources[0];
+    payload = { configured: true, channel_url: firstUrl, live: false, upcoming: false, video_id: null, title: null, starts_at: null };
+    if (!ids.some(Boolean)) payload.error = 'channel_not_found';
+    for (let i = 0; i < ids.length; i += 1) {
+      if (!ids[i]) continue;
+      const state = await checkLive(ids[i] as string);
+      if (state.live) {
+        payload = { configured: true, channel_url: `https://www.youtube.com/channel/${ids[i]}`, channel_index: i + 1, ...state };
+        break;
+      }
+    }
   } catch (_e) {
-    payload = cache?.payload && cache.source_url === sourceUrl ? cache.payload : { configured: true, channel_url: sourceUrl, live: false, error: 'check_failed' };
+    payload = sameSources && cache?.payload ? cache.payload : { configured: true, channel_url: sources[0], live: false, error: 'check_failed' };
   }
-  await admin.from('live_status_cache').upsert({ id: true, source_url: sourceUrl, channel_id: channelId, payload, checked_at: new Date().toISOString() });
+  await admin.from('live_status_cache').upsert({ id: true, source_url: sourceKey, channel_id: ids.map((x) => x || '').join(','), payload, checked_at: new Date().toISOString() });
   return json({ ...payload, ...schedule });
 });

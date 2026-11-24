@@ -342,7 +342,7 @@ function eventsSection() {
 
 function findUs(church) {
   const social = church?.social || {};
-  const SOCIAL = [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['website', tx('website')]];
+  const SOCIAL = [['facebook', 'Facebook'], ['youtube', 'YouTube'], ['youtube2', 'YouTube 2'], ['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['website', tx('website')]];
   const chips = SOCIAL.filter(([k]) => social[k]).map(([k, label]) => `<a href="${attr(social[k])}" target="_blank" rel="noopener" class="h-11 px-3.5 rounded-full bg-white border border-[#E6E1D6] text-sm font-semibold text-[#1B2433] flex items-center hover:border-[#E0B654]">${esc(label)}</a>`).join('');
   const contact = [church?.phone, church?.email].filter(Boolean).join(' · ');
   const tel = church?.phone ? church.phone.replace(/[^\d+]/g, '') : '';

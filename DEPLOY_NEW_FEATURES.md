@@ -170,3 +170,10 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 ## Update bar instead of pop-up
 
 - `js/versionCheck.js`: a non-critical new version now shows a thin bar at the bottom ("New version available · Update now · ✕") instead of the modal with the notes list. Critical versions still reload after a short notice. version.txt keeps its notes (no longer displayed).
+
+## Second YouTube channel for the live page
+
+- `sql/170_second_youtube_channel.sql` (applied): `church_branding.youtube2_url`.
+- Change Info: new "YouTube (2nd channel)" field under the first YouTube link.
+- `live-status` (deployed): checks the first channel, then the second; the first live one is returned (`channel_index` 1 or 2), so when both are live the first channel wins. Cache key covers both links.
+- `public-portal` (deployed) and the welcome page: the second channel is listed with the social links.
