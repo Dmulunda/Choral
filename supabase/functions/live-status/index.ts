@@ -49,31 +49,56 @@ function unescapeJson(v: string) {
   try { return JSON.parse(`"${v}"`); } catch { return v; }
 }
 
+// The channel's Live tab (/streams) lists its newest streams first. A
+// stream on air shows "N watching" and a LIVE badge. This catches a live
+// stream when /live still points at an old scheduled placeholder (seen
+// on channels with a forgotten "upcoming" stream from years ago).
+async function checkStreamsTab(channelId: string) {
+  const html = await fetchText(`https://www.youtube.com/channel/${channelId}/streams`);
+  if (!html) return null;
+  const starts: number[] = [];
+  for (const m of html.matchAll(/"(lockupViewModel|videoRenderer)":\{/g)) {
+    starts.push(m.index!);
+    if (starts.length >= 4) break;
+  }
+  for (let i = 0; i < Math.min(starts.length, 3); i += 1) {
+    const item = html.slice(starts[i], starts[i + 1] ?? starts[i] + 8000);
+    const live = /"[\d,.\s ]+watching"/.test(item)
+      || /"style":"LIVE"/.test(item)
+      || /BADGE_STYLE_LIVE|THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE|BADGE_STYLE_TYPE_LIVE_NOW/.test(item);
+    if (!live) continue;
+    const id = item.match(/"contentId":"([\w-]{11})"/) || item.match(/"videoId":"([\w-]{11})"/);
+    if (!id) continue;
+    const title = item.match(/"title":\{"content":"((?:[^"\\]|\\.)*)"/)
+      || item.match(/"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/);
+    return { live: true, upcoming: false, video_id: id[1], title: title ? unescapeJson(title[1]) : null, starts_at: null };
+  }
+  return null;
+}
+
 async function checkLive(channelId: string) {
   const none = { live: false, upcoming: false, video_id: null, title: null, starts_at: null };
   const html = await fetchText(`https://www.youtube.com/channel/${channelId}/live`);
   // When the channel is live (or has a scheduled stream), /live serves a
   // watch page. Otherwise it serves the channel page (no watch data).
-  const primary = html.match(/"videoPrimaryInfoRenderer":\{"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/);
-  if (!primary || !html.includes(`"channelId":"${channelId}"`)) return none;
-  const current = html.match(/"currentVideoEndpoint":\{[\s\S]{0,800}?"videoId":"([\w-]{11})"/)
-    || html.match(/"videoDetails":\{"videoId":"([\w-]{11})"/);
-  if (!current) return none;
-  const titleMatch = primary;
-  // Accept-Language is en-US, so YouTube's labels are English. A stream
-  // that is really on air shows "N watching now" / "Started streaming";
-  // a scheduled or abandoned waiting room shows "N waiting" /
-  // "Scheduled for ..." and must NOT count as live.
-  const viewCount = html.match(/"videoViewCountRenderer":\{"viewCount":\{"runs":\[([\s\S]{0,300}?)\]\}/);
-  const dateText = html.match(/"dateText":\{"simpleText":"([^"]*)"/);
-  const isLive = (!!viewCount && /watching now/.test(viewCount[1])) || (!!dateText && /^Started streaming/.test(dateText[1]));
-  return {
-    live: isLive,
-    upcoming: false,
-    video_id: isLive ? current[1] : null,
-    title: isLive && titleMatch ? unescapeJson(titleMatch[1]) : null,
-    starts_at: null,
-  };
+  if (html.includes(`"channelId":"${channelId}"`)) {
+    const vdAt = html.indexOf('"videoDetails":{');
+    const vd = vdAt >= 0 ? html.slice(vdAt, vdAt + 8000) : '';
+    const videoId = (vd.match(/^"videoDetails":\{"videoId":"([\w-]{11})"/) || [])[1]
+      || (html.match(/"currentVideoEndpoint":\{[\s\S]{0,800}?"videoId":"([\w-]{11})"/) || [])[1] || null;
+    const upcoming = /"isUpcoming":true/.test(vd);
+    // Language-independent signals: "isLiveNow":true (liveBroadcastDetails)
+    // and "isLive":true inside videoDetails. English labels as fallback.
+    const dateText = html.match(/"dateText":\{"simpleText":"([^"]*)"/);
+    const isLive = !upcoming && (/"isLiveNow":true/.test(html) || /"isLive":true/.test(vd)
+      || (!!dateText && /^Started streaming/.test(dateText[1])));
+    if (isLive && videoId) {
+      const t = vd.match(/"title":"((?:[^"\\]|\\.)*)"/);
+      return { live: true, upcoming: false, video_id: videoId, title: t ? unescapeJson(t[1]) : null, starts_at: null };
+    }
+  }
+  // /live shows nothing live (or an old placeholder): check the Live tab.
+  return (await checkStreamsTab(channelId)) || none;
 }
 
 Deno.serve(async (req) => {
