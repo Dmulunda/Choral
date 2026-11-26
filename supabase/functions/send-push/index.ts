@@ -26,7 +26,10 @@
 // pattern as every other sensitive action in this app.
 //
 // Deploy: Supabase Dashboard -> Edge Functions -> deploy this file as
-// "send-push" (or `supabase functions deploy send-push`). Needs two
+// "send-push" (or `supabase functions deploy send-push --no-verify-jwt`).
+// JWT verification must be OFF: the notifications trigger (sql/144,
+// sql/171) calls it with only the x-cron-secret header; the user paths
+// below check the caller's JWT themselves. Needs two
 // secrets set manually — Dashboard -> Edge Functions -> send-push ->
 // Secrets -> VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY. Generate a pair
 // with `npx web-push generate-vapid-keys`; the public half must also
@@ -50,7 +53,7 @@ function json(body, status = 200) {
   });
 }
 
-async function sendToUsers(admin, userIds, title, body) {
+async function sendToUsers(admin, userIds, title, body, url = './') {
   if (userIds.length === 0) return { sent: 0, failed: 0 };
 
   const { data: subs } = await admin
@@ -63,7 +66,7 @@ async function sendToUsers(admin, userIds, title, body) {
   if (!vapidPublic || !vapidPrivate) throw new Error('VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY are not configured on this function');
   webpush.setVapidDetails('mailto:admin@eglisevpd.com', vapidPublic, vapidPrivate);
 
-  const payload = JSON.stringify({ title, body: body ?? '', url: './' });
+  const payload = JSON.stringify({ title, body: body ?? '', url });
 
   let sent = 0;
   let failed = 0;
@@ -102,6 +105,13 @@ Deno.serve(async (req) => {
     const cronSecret = Deno.env.get('NOTIFICATION_CRON_SECRET');
     if (cronSecret && req.headers.get('x-cron-secret') === cronSecret) {
       const { kind, notification_id } = await req.json();
+      // Setup check (no secrets returned): are the VAPID keys set, and
+      // how many devices have phone notifications turned on.
+      if (kind === 'health') {
+        const healthAdmin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+        const { count } = await healthAdmin.from('push_subscriptions').select('id', { count: 'exact', head: true });
+        return json({ vapid: !!(Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY')), devices: count ?? 0 });
+      }
       if (kind !== 'notification' || !notification_id) return json({ error: 'kind "notification" and notification_id are required' }, 400);
       const cronAdmin = createClient(
         Deno.env.get('SUPABASE_URL'),
@@ -109,11 +119,11 @@ Deno.serve(async (req) => {
       );
       const { data: notification } = await cronAdmin
         .from('notifications')
-        .select('recipient_id, title, body')
+        .select('id, recipient_id, title, body')
         .eq('id', notification_id)
         .maybeSingle();
       if (!notification) return json({ skipped: 'notification not found' });
-      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body);
+      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, `./?notifications=1`);
       return json({ sent, failed });
     }
 

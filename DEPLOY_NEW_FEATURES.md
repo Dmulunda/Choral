@@ -21,7 +21,6 @@ Optional: `CHURCH_NAME` (default "La Voix de la Puissance Divine").
 ## Not switched on
 - AI writing help (code present, server function not deployed → buttons hidden).
 - SMS / WhatsApp (need Twilio secrets).
-- Phone push (`send-push` + VAPID keys were never set up on Main).
 
 ## Publish
 `git push origin main`
@@ -177,3 +176,19 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 - Change Info: new "YouTube (2nd channel)" field under the first YouTube link.
 - `live-status` (deployed): checks the first channel, then the second; the first live one is returned (`channel_index` 1 or 2), so when both are live the first channel wins. Cache key covers both links.
 - `public-portal` (deployed) and the welcome page: the second channel is listed with the social links.
+
+## Phone notifications (November 26, 2026)
+- `send-push` deployed (JWT check OFF: the notifications trigger calls it
+  with the cron secret). New VAPID key pair: the public key is in
+  `js/pushNotifications.js`; secrets `VAPID_PUBLIC_KEY` and
+  `VAPID_PRIVATE_KEY` are set in Supabase → Edge Functions → Secrets.
+  Phones that had turned notifications on with the old key move to the new
+  one automatically the next time they open the app.
+- `sql/171` applied: every new notification (absence, assignment, pastor
+  meeting, letter, replacement, reminders...) is pushed to the person's
+  phone, unless they turned that type off. Communication Hub broadcasts keep
+  their own "Push" option. Notifications are on Realtime, so the app pops
+  them up the moment they arrive.
+- Check the setup any time (SQL editor):
+  `select net.http_post(url := 'https://ezrwmplohjvttwosqvrn.supabase.co/functions/v1/send-push', headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select decrypted_secret from vault.decrypted_secrets where name='notification_cron_secret')), body := '{"kind":"health"}'::jsonb);`
+  then read `net._http_response`: `{"vapid":true,"devices":N}`.

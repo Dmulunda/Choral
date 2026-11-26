@@ -2,6 +2,7 @@
 import { supabase } from './supabaseClient.js';
 import { initVersionCheck } from './versionCheck.js';
 import { initLiveBanner } from './components/liveBanner.js';
+import { initNotificationAlerts, stopNotificationAlerts } from './components/notificationAlerts.js';
 import { renderSchedulingTab } from './scheduling.js';
 import { renderSongbookTab } from './songbook.js';
 import { renderVoiceExercises } from './components/voiceExercises.js';
@@ -948,12 +949,17 @@ accountMenuDialog.addEventListener('click', (e) => {
   if (actionBtn) closeAccountMenu();
 });
 
-notificationsBtn.addEventListener('click', () => {
+function openNotificationsList() {
   const notificationsUserId = getViewAsTarget()?.id || currentUserId;
+  if (!notificationsUserId) return;
   const modal = createNotificationsModal({ supabase: getEffectiveSupabase(), currentUserId: notificationsUserId, onRead: refreshNotificationsBadge });
   modal.open();
   closeSidebar();
-});
+}
+
+notificationsBtn.addEventListener('click', openNotificationsList);
+// A phone notification was tapped while the app was already open (sw.js).
+window.addEventListener('cop:open-notifications', openNotificationsList);
 
 // ---- Quick Access dialog (mobile bottom bar's 3-line icon) ----
 // Everything that isn't Home/Tools/a department's own nav lives here --
@@ -1776,6 +1782,9 @@ async function showApp(session, { isFreshSignIn = false } = {}) {
   refreshNotificationsBadge();
   checkSpecialProgramPopup(supabase);
   initLiveBanner();
+  // Pop-up for new notifications while the app is open, and the offer
+  // to turn on phone notifications (js/components/notificationAlerts.js).
+  initNotificationAlerts({ supabase, userId: currentUserId, onNew: refreshNotificationsBadge, onOpen: openNotificationsList });
 }
 
 // Shown right after a genuine sign-in (not a page reload restoring an
@@ -1812,6 +1821,7 @@ async function showSplashThenApp(session) {
 function showAuth() {
   clearOfflineData();
   currentUserId = null;
+  stopNotificationAlerts();
   isRecovering = false;
   stopViewAs();
   localStorage.removeItem(SESSION_STARTED_KEY);

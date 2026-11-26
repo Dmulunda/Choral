@@ -124,7 +124,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
       for (const client of clientsList) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          // App already open: show the Notifications list there
+          // (js/components/notificationAlerts.js listens for this).
+          if (targetUrl.includes('notifications=1')) client.postMessage({ type: 'open-notifications' });
+          return client.focus();
+        }
       }
       return self.clients.openWindow(targetUrl);
     }),
