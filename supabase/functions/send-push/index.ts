@@ -92,9 +92,12 @@ async function sendToUsers(admin, userIds, title, body, url = './') {
 
   for (const sub of subs ?? []) {
     try {
+      // High urgency: delivered right away even when the phone is locked
+      // or in battery saving; kept for up to a day if the phone is off.
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         payload,
+        { urgency: 'high', TTL: 86400 },
       );
       sent++;
     } catch (err) {

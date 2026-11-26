@@ -115,6 +115,12 @@ self.addEventListener('push', (event) => {
     icon: 'img/icons/icon-192.png',
     badge: 'img/icons/icon-192.png',
     data: { url: data.url || './' },
+    // Like other apps: buzz, and show each notification separately
+    // (a unique tag) on the lock screen and in the notification list.
+    vibrate: [200, 100, 200],
+    tag: data.tag || `cop-${Date.now()}`,
+    renotify: true,
+    timestamp: Date.now(),
   }));
 });
 

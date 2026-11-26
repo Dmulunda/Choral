@@ -93,7 +93,7 @@ async function sendPush(admin, userIds, title, body) {
   let sent = 0; let failed = 0; const stale = [];
   for (const sub of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload);
+      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { urgency: 'high', TTL: 86400 });
       sent++;
     } catch (err) {
       failed++;
