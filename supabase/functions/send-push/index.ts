@@ -31,7 +31,8 @@
 // sql/171) calls it with only the x-cron-secret header; the user paths
 // below check the caller's JWT themselves. Needs two
 // secrets set manually — Dashboard -> Edge Functions -> send-push ->
-// Secrets -> VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY. Generate a pair
+// Secrets -> VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (or, as set up in
+// Nov 2026, the Vault secrets vapid_public_key/vapid_private_key, sql/172). Generate a pair
 // with `npx web-push generate-vapid-keys`; the public half must also
 // be pasted into js/pushNotifications.js (VAPID_PUBLIC_KEY) — it's not
 // a secret, it just has to match on both sides.
@@ -53,6 +54,24 @@ function json(body, status = 200) {
   });
 }
 
+// VAPID keys: the function secrets VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY
+// when set, otherwise the Vault secrets vapid_public_key/vapid_private_key
+// (sql/172, readable only with the service role).
+let vapidCache = null;
+async function getVapid(admin) {
+  if (vapidCache) return vapidCache;
+  let pub = Deno.env.get('VAPID_PUBLIC_KEY');
+  let priv = Deno.env.get('VAPID_PRIVATE_KEY');
+  if (!pub || !priv) {
+    const { data } = await admin.rpc('get_vapid_keys');
+    const row = Array.isArray(data) ? data[0] : data;
+    pub = pub || row?.public_key;
+    priv = priv || row?.private_key;
+  }
+  vapidCache = pub && priv ? { pub, priv } : null;
+  return vapidCache;
+}
+
 async function sendToUsers(admin, userIds, title, body, url = './') {
   if (userIds.length === 0) return { sent: 0, failed: 0 };
 
@@ -61,10 +80,9 @@ async function sendToUsers(admin, userIds, title, body, url = './') {
     .select('id, endpoint, p256dh, auth')
     .in('user_id', userIds);
 
-  const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY');
-  const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY');
-  if (!vapidPublic || !vapidPrivate) throw new Error('VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY are not configured on this function');
-  webpush.setVapidDetails('mailto:admin@eglisevpd.com', vapidPublic, vapidPrivate);
+  const vapid = await getVapid(admin);
+  if (!vapid) throw new Error('VAPID keys are not configured (function secrets or Vault, sql/172)');
+  webpush.setVapidDetails('mailto:admin@eglisevpd.com', vapid.pub, vapid.priv);
 
   const payload = JSON.stringify({ title, body: body ?? '', url });
 
@@ -81,9 +99,11 @@ async function sendToUsers(admin, userIds, title, body, url = './') {
       sent++;
     } catch (err) {
       failed++;
-      // 404/410 means the browser dropped this subscription (uninstalled,
-      // permission revoked, etc.) — stop trying to reach it.
-      if (err?.statusCode === 404 || err?.statusCode === 410) staleIds.push(sub.id);
+      // 404/410: the browser dropped this subscription (uninstalled,
+      // permission revoked, etc.). 403: it was made with an older VAPID
+      // key. Either way it can't be reached any more; the phone
+      // re-subscribes on its next app open (syncPushSubscription).
+      if (err?.statusCode === 404 || err?.statusCode === 410 || err?.statusCode === 403) staleIds.push(sub.id);
     }
   }
 
@@ -110,7 +130,7 @@ Deno.serve(async (req) => {
       if (kind === 'health') {
         const healthAdmin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
         const { count } = await healthAdmin.from('push_subscriptions').select('id', { count: 'exact', head: true });
-        return json({ vapid: !!(Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY')), devices: count ?? 0 });
+        return json({ vapid: !!(await getVapid(healthAdmin)), devices: count ?? 0 });
       }
       if (kind !== 'notification' || !notification_id) return json({ error: 'kind "notification" and notification_id are required' }, 400);
       const cronAdmin = createClient(

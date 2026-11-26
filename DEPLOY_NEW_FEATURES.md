@@ -180,8 +180,10 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 ## Phone notifications (November 26, 2026)
 - `send-push` deployed (JWT check OFF: the notifications trigger calls it
   with the cron secret). New VAPID key pair: the public key is in
-  `js/pushNotifications.js`; secrets `VAPID_PUBLIC_KEY` and
-  `VAPID_PRIVATE_KEY` are set in Supabase → Edge Functions → Secrets.
+  `js/pushNotifications.js`; both keys are stored in the database Vault
+  (`vapid_public_key`, `vapid_private_key`, `sql/172`), which `send-push`
+  and `broadcast` read. (Function secrets `VAPID_PUBLIC_KEY` /
+  `VAPID_PRIVATE_KEY` would take priority if ever set; leave them unset.)
   Phones that had turned notifications on with the old key move to the new
   one automatically the next time they open the app.
 - `sql/171` applied: every new notification (absence, assignment, pastor

@@ -41,11 +41,28 @@ function escapeHtml(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// VAPID keys: function secrets, or the Vault secrets from sql/172
+// (same lookup as send-push).
+let vapidCache = null;
+async function getVapid(admin) {
+  if (vapidCache) return vapidCache;
+  let pub = Deno.env.get('VAPID_PUBLIC_KEY');
+  let priv = Deno.env.get('VAPID_PRIVATE_KEY');
+  if ((!pub || !priv) && admin) {
+    const { data } = await admin.rpc('get_vapid_keys');
+    const row = Array.isArray(data) ? data[0] : data;
+    pub = pub || row?.public_key;
+    priv = priv || row?.private_key;
+  }
+  vapidCache = pub && priv ? { pub, priv } : null;
+  return vapidCache;
+}
+
 function capabilities() {
   const twilioBase = !!(Deno.env.get('TWILIO_ACCOUNT_SID') && Deno.env.get('TWILIO_AUTH_TOKEN'));
   return {
     in_app: true,
-    push: !!(Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY')),
+    push: !!vapidCache || !!(Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY')),
     email: !!Deno.env.get('RESEND_API_KEY'),
     sms: twilioBase && !!Deno.env.get('TWILIO_SMS_FROM'),
     whatsapp: twilioBase && !!Deno.env.get('TWILIO_WHATSAPP_FROM'),
@@ -69,7 +86,9 @@ function toE164(raw) {
 
 async function sendPush(admin, userIds, title, body) {
   const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', userIds);
-  webpush.setVapidDetails('mailto:admin@eglisevpd.com', Deno.env.get('VAPID_PUBLIC_KEY'), Deno.env.get('VAPID_PRIVATE_KEY'));
+  const vapid = await getVapid(admin);
+  if (!vapid) return { sent: 0, failed: userIds.length };
+  webpush.setVapidDetails('mailto:admin@eglisevpd.com', vapid.pub, vapid.priv);
   const payload = JSON.stringify({ title, body, url: './' });
   let sent = 0; let failed = 0; const stale = [];
   for (const sub of subs ?? []) {
@@ -78,7 +97,7 @@ async function sendPush(admin, userIds, title, body) {
       sent++;
     } catch (err) {
       failed++;
-      if (err?.statusCode === 404 || err?.statusCode === 410) stale.push(sub.id);
+      if (err?.statusCode === 404 || err?.statusCode === 410 || err?.statusCode === 403) stale.push(sub.id);
     }
   }
   if (stale.length) await admin.from('push_subscriptions').delete().in('id', stale);
@@ -144,6 +163,7 @@ Deno.serve(async (req) => {
     const hasChurchReach = GLOBAL_REACH_ROLES.includes(me.global_role) || !!me.can_post_global_announcements;
 
     const req2 = await req.json();
+    await getVapid(admin);
     const caps = capabilities();
     if (req2.action === 'capabilities') {
       const { data: leads } = await admin.from('department_memberships')
