@@ -142,7 +142,8 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen }
       const row = payload.new || {};
       onNew?.();
       if (mutedTypes.has(row.type)) return;
-      showPopup(row, onOpen);
+      // "We're live" (sql/173): tapping goes to the Live page.
+      showPopup(row, row.type === 'live_started' ? () => { location.href = 'live.html'; } : onOpen);
     })
     .subscribe();
 }

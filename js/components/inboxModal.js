@@ -12,6 +12,7 @@
 // they're a broadcast, not a conversation).
 import { getGlobalRole } from '../departments.js';
 import { confirmDialog } from './confirmDialog.js';
+import { attachAiWriter } from './aiWriter.js';
 import { t, departmentLabel, formatDate } from '../i18n.js';
 
 const GLOBAL_MESSAGE_ROLES = ['super_admin', 'pastor_admin', 'church_secretary'];
@@ -132,6 +133,8 @@ export function createInboxModal({ supabase, currentUserId, onRead }) {
     const recipientSelectedEl = composeEl.querySelector('[data-el="recipient-selected"]');
     const bodyEl = composeEl.querySelector('[data-el="compose-body"]');
     const statusEl = composeEl.querySelector('[data-el="compose-status"]');
+    // ✨ AI writing help (leaders only; shown when the server allows it).
+    attachAiWriter(bodyEl, ['correct', 'formal', 'translate']);
     const sendBtn = composeEl.querySelector('[data-action="send"]');
 
     if (presetTarget) {

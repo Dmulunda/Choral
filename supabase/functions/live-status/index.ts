@@ -7,7 +7,9 @@
 //   { configured, live, upcoming, video_id, title, starts_at, channel_url,
 //     schedule: [{ day: 0-6 (Sunday = 0), time: 'HH:MM' }], timezone }
 // The answer is cached for 60 seconds in live_status_cache, so many
-// visitors cause at most one YouTube check per minute.
+// visitors cause at most one YouTube check per minute. A pg_cron job
+// (sql/173, every 2 minutes) also calls it, so a new stream is noticed
+// and announced to members even when nobody has the app open.
 // Public on purpose (called with the anon key): it only says whether
 // the public channel is live.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -137,6 +139,18 @@ Deno.serve(async (req) => {
     }
   } catch (_e) {
     payload = sameSources && cache?.payload ? cache.payload : { configured: true, channel_url: sources[0], live: false, error: 'check_failed' };
+  }
+  // "We're live" alert (sql/173): the first time a stream is seen live,
+  // every member gets a notification (bell, pop-up, phone). Once per
+  // stream; announce_live_stream() ignores streams already announced.
+  if (payload.live && payload.video_id) {
+    try {
+      await admin.rpc('announce_live_stream', {
+        p_video_id: payload.video_id,
+        p_title: payload.title ?? null,
+        p_channel_index: payload.channel_index ?? 1,
+      });
+    } catch (_e) { /* the live check itself must not fail because of the alert */ }
   }
   await admin.from('live_status_cache').upsert({ id: true, source_url: sourceKey, channel_id: ids.map((x) => x || '').join(','), payload, checked_at: new Date().toISOString() });
   return json({ ...payload, ...schedule });

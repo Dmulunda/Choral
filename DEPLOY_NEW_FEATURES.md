@@ -194,3 +194,13 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 - Check the setup any time (SQL editor):
   `select net.http_post(url := 'https://ezrwmplohjvttwosqvrn.supabase.co/functions/v1/send-push', headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select decrypted_secret from vault.decrypted_secrets where name='notification_cron_secret')), body := '{"kind":"health"}'::jsonb);`
   then read `net._http_response`: `{"vapid":true,"devices":N}`.
+
+## "We're live" alert and AI writing (November 26, 2026)
+- `sql/173` applied: notification type `live_started`, table
+  `live_announcements`, `announce_live_stream()`, and the pg_cron job
+  `check-live-status` (every 2 minutes). `live-status` announces each new
+  stream once to every member (bell, pop-up, phone; tapping opens the Live
+  page). Members can turn it off: bell → settings → "The church is live".
+- `ai-writer` redeployed with two new tasks, `correct` (spelling/grammar
+  only) and `formal`; the ✨ bar now also appears in department
+  announcements and in private messages (leaders only, 40 a day each).

@@ -7,6 +7,7 @@
 // department, reusing the existing single-department schema rather than
 // adding a join table.
 import { confirmDialog } from './confirmDialog.js';
+import { attachAiWriter } from './aiWriter.js';
 import { notifyDepartment } from '../utils/notifyDepartment.js';
 import { t, departmentLabel, formatDate } from '../i18n.js';
 
@@ -41,6 +42,8 @@ export function renderAnnouncements(container, { supabase, departmentId, canPost
 
   const listEl = container.querySelector('[data-el="list"]');
   const form = container.querySelector('[data-el="form"]');
+  // ✨ AI writing help (leaders only; shown when the server allows it).
+  if (form) attachAiWriter(form.elements.body, ['correct', 'polish', 'formal', 'translate']);
   const formStatusEl = container.querySelector('[data-el="form-status"]');
   const targetsEl = container.querySelector('[data-el="targets"]');
 

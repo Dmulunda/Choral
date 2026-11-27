@@ -142,11 +142,14 @@ Deno.serve(async (req) => {
       );
       const { data: notification } = await cronAdmin
         .from('notifications')
-        .select('id, recipient_id, title, body')
+        .select('id, recipient_id, type, title, body')
         .eq('id', notification_id)
         .maybeSingle();
       if (!notification) return json({ skipped: 'notification not found' });
-      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, `./?notifications=1`);
+      // Tapping opens the Live page for a "we're live" alert (sql/173),
+      // otherwise the Notifications list.
+      const openUrl = notification.type === 'live_started' ? './live.html' : './?notifications=1';
+      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, openUrl);
       return json({ sent, failed });
     }
 

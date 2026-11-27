@@ -20,6 +20,7 @@ const PREFERENCE_TYPES = [
   { type: 'replacement_request', labelKey: 'notifications.type.replacementRequest' },
   { type: 'replacement_response', labelKey: 'notifications.type.replacementResponse' },
   { type: 'call_invite', labelKey: 'notifications.type.callInvite' },
+  { type: 'live_started', labelKey: 'notifications.type.liveStarted' },
   { type: 'disciplinary_letter', labelKey: 'notifications.type.disciplinaryLetter' },
   { type: 'app_suggestion', labelKey: 'notifications.type.appSuggestion' },
   { type: 'guest_follow_up_reminder', labelKey: 'notifications.type.guestFollowUpReminder' },

@@ -102,7 +102,7 @@ export function createCommunicationHubModal({ supabase }) {
       </form>`;
 
     const form = bodyEl.querySelector('form');
-    attachAiWriter(form.elements.body, ['translate', 'polish']);
+    attachAiWriter(form.elements.body, ['correct', 'polish', 'formal', 'translate']);
     const deptListEl = form.querySelector('[data-el="dept-list"]');
     form.querySelectorAll('input[name="audience"]').forEach((r) => r.addEventListener('change', () => {
       deptListEl.classList.toggle('hidden', form.elements.audience.value !== 'departments');

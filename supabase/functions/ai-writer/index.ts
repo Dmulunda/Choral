@@ -4,6 +4,8 @@
 //   task 'ping'       -> { allowed } (no AI call; lets the UI decide to show the button)
 //   task 'translate'  -> French <-> English (direction detected), same tone
 //   task 'polish'     -> clearer, warmer announcement, same language, same facts
+//   task 'correct'    -> spelling, grammar and punctuation only, nothing else
+//   task 'formal'     -> more professional and respectful, same language, same facts
 //   task 'minutes'    -> rough notes -> { notes, decisions, action_items }
 //   task 'summary'    -> 3-5 sentence summary (e.g. of sermon notes)
 // Replies { text } or, for 'minutes', { notes, decisions, action_items }.
@@ -22,7 +24,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-const TASKS = ['ping', 'translate', 'polish', 'minutes', 'summary'];
+const TASKS = ['ping', 'translate', 'polish', 'correct', 'formal', 'minutes', 'summary'];
 const DAILY_LIMIT = 40;
 const MAX_TEXT = 12000;
 
@@ -38,6 +40,10 @@ function systemPrompt(task: string, locale: string) {
       return `${common} Translate the text: if it is in French, into English; otherwise into French (Canadian usage is welcome). Keep the meaning, tone, line breaks, names and Bible references. Use the usual name of each Bible book in the target language.`;
     case 'polish':
       return `${common} Rewrite the text as a clear, warm church announcement in the same language as the text. Keep every fact. Keep it about the same length or shorter. Plain text, no markdown headings.`;
+    case 'correct':
+      return `${common} Correct only spelling, grammar, accents and punctuation, in the same language as the text. Do not change the wording, tone or length otherwise. If the text is already correct, return it unchanged.`;
+    case 'formal':
+      return `${common} Rewrite the text to sound more professional, respectful and formal, in the same language as the text (in French, use "vous"). Keep every fact and keep it about the same length. Plain text, no markdown headings.`;
     case 'summary':
       return `${common} Summarise the text in 3 to 5 sentences, in the same language as the text, for church members who missed it.`;
     case 'minutes':
