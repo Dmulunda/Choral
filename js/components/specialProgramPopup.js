@@ -13,6 +13,7 @@
 // multiple app loads/reloads today. It still reappears day after day
 // until a program's nearest date passes.
 import { t } from '../i18n.js';
+import { markSeen } from './seenBy.js';
 import { todayLocal } from '../utils/date.js';
 
 const FLYER_BUCKET = 'church-program-flyers';
@@ -83,6 +84,7 @@ async function showNextInQueue(supabase, queue) {
     flyerUrl = signed?.signedUrl || null;
   }
 
+  markSeen(supabase, 'program', [next.program.id]); // "Seen by" (sql/174)
   showPopup({ title: next.program.title, date: next.date }, flyerUrl, () => showNextInQueue(supabase, queue));
 }
 
