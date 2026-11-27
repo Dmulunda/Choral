@@ -116,7 +116,7 @@ export function stopNotificationAlerts() {
 
 // Call after sign-in with the real (not view-as) client and user.
 // onNew: refresh the bell badge. onOpen: open the Notifications list.
-export async function initNotificationAlerts({ supabase, userId, onNew, onOpen }) {
+export async function initNotificationAlerts({ supabase, userId, onNew, onOpen, onMessage, onOpenChat }) {
   stopNotificationAlerts();
   if (!userId) return;
 
@@ -128,6 +128,17 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen }
     history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
     setTimeout(() => onOpen?.(), 400);
   }
+
+  // Opened from a tapped message notification: ?chat=1 | requests |
+  // dm:<person id> | group:<group id> (supabase/functions/send-push).
+  if (params.has('chat')) {
+    const target = parseChatTarget(params.get('chat'));
+    params.delete('chat');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    setTimeout(() => onOpenChat?.(target), 400);
+  }
+  window.__copOpenChatHandler = onOpenChat;
 
   syncPushSubscription(supabase, userId);
   setTimeout(() => showPushPrompt({ supabase, userId }), 4000);
@@ -143,9 +154,47 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen }
       onNew?.();
       if (mutedTypes.has(row.type)) return;
       // "We're live" (sql/173): tapping goes to the Live page.
-      showPopup(row, row.type === 'live_started' ? () => { location.href = 'live.html'; } : onOpen);
+      const openFor = row.type === 'live_started' ? () => { location.href = 'live.html'; }
+        : row.type === 'message_request' ? () => onOpenChat?.('requests') : onOpen;
+      showPopup(row, openFor);
+    })
+    // New private / group messages (sql/175): pop-up unless that chat is
+    // already open on screen; tapping opens the chat.
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `recipient_id=eq.${userId}` }, async (payload) => {
+      const m = payload.new || {};
+      onMessage?.();
+      if (window.__copOpenChat === `dm:${m.sender_id}` || mutedTypes.has('direct_message')) return;
+      const { data: p } = await supabase.from('profiles').select('full_name').eq('id', m.sender_id).maybeSingle();
+      showPopup({ title: `💬 ${p?.full_name || ''}`, body: messagePreview(m) }, () => onOpenChat?.({ type: 'dm', id: m.sender_id }));
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, async (payload) => {
+      const m = payload.new || {};
+      if (m.sender_id === userId) return;
+      onMessage?.();
+      if (window.__copOpenChat === `group:${m.group_id}` || mutedTypes.has('group_message')) return;
+      const [{ data: membership }, { data: g }, { data: p }] = await Promise.all([
+        supabase.from('chat_group_members').select('muted').eq('group_id', m.group_id).eq('user_id', userId).maybeSingle(),
+        supabase.from('chat_groups').select('name').eq('id', m.group_id).maybeSingle(),
+        supabase.from('profiles').select('full_name').eq('id', m.sender_id).maybeSingle(),
+      ]);
+      if (!membership || membership.muted) return;
+      showPopup({ title: `👥 ${g?.name || ''} — ${p?.full_name || ''}`, body: messagePreview(m) }, () => onOpenChat?.({ type: 'group', id: m.group_id }));
     })
     .subscribe();
+}
+
+function messagePreview(m) {
+  if (m.body && String(m.body).trim()) return String(m.body).trim();
+  if (m.attachment_kind === 'image') return `📷 ${t('chat.photo')}`;
+  if (m.attachment_kind === 'audio') return `🎤 ${t('chat.voice')}`;
+  return `📎 ${m.attachment_name || t('chat.file')}`;
+}
+
+export function parseChatTarget(value) {
+  if (!value || value === '1') return null;
+  if (value === 'requests') return 'requests';
+  const [type, id] = String(value).split(':');
+  return (type === 'dm' || type === 'group') && id ? { type, id } : null;
 }
 
 // The service worker tells an already-open app that a phone
@@ -153,5 +202,6 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => {
     if (event.data?.type === 'open-notifications') window.dispatchEvent(new CustomEvent('cop:open-notifications'));
+    if (event.data?.type === 'open-chat') window.__copOpenChatHandler?.(parseChatTarget(event.data.chat));
   });
 }

@@ -204,3 +204,16 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 - `ai-writer` redeployed with two new tasks, `correct` (spelling/grammar
   only) and `formal`; the ✨ bar now also appears in department
   announcements and in private messages (leaders only, 40 a day each).
+
+## "Seen by", messaging and private groups (November 26, 2026)
+- `sql/174` applied: `content_views`, `mark_content_seen`, `content_seen_counts`,
+  `content_seen_report` ("👁 Seen x/y" on announcements, documents, programs).
+- `sql/175` applied: message requests (`can_message_user`, `request_to_message`,
+  `respond_message_request`), attachments on `direct_messages`, private groups
+  (`chat_groups`, `chat_group_members`, `group_messages`), bucket
+  `chat-attachments` (25 MB, private), push triggers for new messages,
+  Realtime on the chat tables. `send-push` redeployed (kinds `direct_message`,
+  `group_message`; message requests open Messages → Requests).
+- Rule change: members who are not leaders now send a request before writing
+  to someone new (existing conversations keep working). Leaders (pastoral
+  team, department admins/secretaries) write to anyone.

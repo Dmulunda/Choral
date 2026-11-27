@@ -41,6 +41,7 @@ import { createViewAsPickerModal } from './components/viewAsPicker.js';
 import { createReportAbsenceModal } from './components/reportAbsenceModal.js';
 import { createJoinDepartmentModal } from './components/joinDepartmentModal.js';
 import { createInboxModal } from './components/inboxModal.js';
+import { createChatHub } from './components/chatHub.js';
 import { createNotificationsModal } from './components/notificationsModal.js';
 import { createRulesModal } from './components/rulesModal.js';
 import { createAssistantModal } from './components/assistantModal.js';
@@ -1058,8 +1059,9 @@ function canSeePastoralDashboardClient() {
 }
 
 function updateMemberActionsUI() {
-  const hasAccess = getMyDepartments().length > 0;
-  inboxBtn.classList.toggle('hidden', !hasAccess);
+  // Messages is for every signed-in member now (private chats and
+  // groups, sql/175), not only people in a department.
+  inboxBtn.classList.toggle('hidden', false);
   // Unlike Messages, Notifications never needed department access — it
   // only ever depended on not being mid-View-As (matches the option's
   // old condition in updateSidebarToolsSelect()).
@@ -1308,8 +1310,15 @@ async function refreshInboxBadge() {
     return;
   }
 
-  const { count } = await getEffectiveSupabase()
-    .from('direct_messages').select('id', { count: 'exact', head: true }).eq('recipient_id', inboxUserId).is('read_at', null);
+  let count = 0;
+  if (isViewingAs()) {
+    ({ count } = await getEffectiveSupabase()
+      .from('direct_messages').select('id', { count: 'exact', head: true }).eq('recipient_id', inboxUserId).is('read_at', null));
+  } else {
+    // Unread private + group messages + pending message requests (sql/175).
+    const { data } = await supabase.rpc('my_unread_chat_count');
+    count = data || 0;
+  }
 
   inboxBadgeEl.textContent = count > 9 ? '9+' : String(count || 0);
   inboxBadgeEl.classList.toggle('hidden', !count);
@@ -1350,12 +1359,33 @@ async function refreshAppBadgeTotal() {
   setAppBadgeCount(inboxCount + notificationsCount);
 }
 
-inboxBtn.addEventListener('click', () => {
+// The old Messages window: still used while "View as" is on (read-only
+// look at someone else's inbox) and, for leaders, to message a whole
+// department at once.
+function openLegacyInbox() {
   const inboxUserId = getViewAsTarget()?.id || currentUserId;
   const modal = createInboxModal({ supabase: getEffectiveSupabase(), currentUserId: inboxUserId, onRead: refreshInboxBadge });
   modal.open();
+}
+
+// Messages (js/components/chatHub.js, sql/175): private chats, message
+// requests, private groups, announcements. target: null | 'requests' |
+// { type: 'dm' | 'group', id }.
+function openChat(target = null) {
+  if (!currentUserId) return;
+  if (isViewingAs()) { openLegacyInbox(); return; }
+  const isLeader = getMyDepartments().some((d) => d.role === 'admin' || d.role === 'secretary') || hasGlobalReach();
+  const hub = createChatHub({
+    supabase,
+    currentUserId,
+    onChange: refreshInboxBadge,
+    openLegacyInbox: isLeader ? openLegacyInbox : null,
+  });
+  hub.open(target);
   closeSidebar();
-});
+}
+
+inboxBtn.addEventListener('click', () => openChat());
 
 helpBtn.addEventListener('click', () => {
   const modal = createAssistantModal({ supabase: getEffectiveSupabase(), currentUserId });
@@ -1784,7 +1814,14 @@ async function showApp(session, { isFreshSignIn = false } = {}) {
   initLiveBanner();
   // Pop-up for new notifications while the app is open, and the offer
   // to turn on phone notifications (js/components/notificationAlerts.js).
-  initNotificationAlerts({ supabase, userId: currentUserId, onNew: refreshNotificationsBadge, onOpen: openNotificationsList });
+  initNotificationAlerts({
+    supabase,
+    userId: currentUserId,
+    onNew: refreshNotificationsBadge,
+    onOpen: openNotificationsList,
+    onMessage: refreshInboxBadge,
+    onOpenChat: openChat,
+  });
 }
 
 // Shown right after a genuine sign-in (not a page reload restoring an

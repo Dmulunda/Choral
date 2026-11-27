@@ -127,13 +127,52 @@ Deno.serve(async (req) => {
     // and the text come only from the stored row, nothing client-supplied.
     const cronSecret = Deno.env.get('NOTIFICATION_CRON_SECRET');
     if (cronSecret && req.headers.get('x-cron-secret') === cronSecret) {
-      const { kind, notification_id } = await req.json();
+      const body = await req.json();
+      const { kind, notification_id } = body;
       // Setup check (no secrets returned): are the VAPID keys set, and
       // how many devices have phone notifications turned on.
       if (kind === 'health') {
         const healthAdmin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
         const { count } = await healthAdmin.from('push_subscriptions').select('id', { count: 'exact', head: true });
         return json({ vapid: !!(await getVapid(healthAdmin)), devices: count ?? 0 });
+      }
+      // New private or group message (sql/175 triggers). Text and
+      // recipients come only from the stored rows.
+      if (kind === 'direct_message' || kind === 'group_message') {
+        const msgAdmin = createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
+        const { message_id } = body;
+        const table = kind === 'group_message' ? 'group_messages' : 'direct_messages';
+        const { data: msg } = await msgAdmin.from(table).select('*').eq('id', message_id).maybeSingle();
+        if (!msg) return json({ skipped: 'message not found' });
+        const { data: sender } = await msgAdmin.from('profiles').select('full_name').eq('id', msg.sender_id).maybeSingle();
+        const senderName = sender?.full_name || '?';
+        const preview = (msg.body && msg.body.trim())
+          ? msg.body.trim().slice(0, 140)
+          : (msg.attachment_kind === 'image' ? '📷 Photo' : msg.attachment_kind === 'audio' ? '🎤 Message vocal / Voice message' : `📎 ${msg.attachment_name || 'Fichier / File'}`);
+        let recipients = [];
+        let title = '';
+        let url = './?chat=1';
+        if (kind === 'direct_message') {
+          recipients = [msg.recipient_id];
+          title = `💬 ${senderName}`;
+          url = `./?chat=dm:${msg.sender_id}`;
+        } else {
+          const { data: group } = await msgAdmin.from('chat_groups').select('name').eq('id', msg.group_id).maybeSingle();
+          const { data: members } = await msgAdmin.from('chat_group_members').select('user_id')
+            .eq('group_id', msg.group_id).eq('muted', false).neq('user_id', msg.sender_id);
+          recipients = (members ?? []).map((m) => m.user_id);
+          title = `👥 ${group?.name || 'Groupe'} — ${senderName}`;
+          url = `./?chat=group:${msg.group_id}`;
+        }
+        // Respect "turned off" for this kind (bell → settings).
+        if (recipients.length) {
+          const { data: off } = await msgAdmin.from('notification_preferences').select('user_id')
+            .in('user_id', recipients).eq('notification_type', kind).eq('in_app', false);
+          const offSet = new Set((off ?? []).map((o) => o.user_id));
+          recipients = recipients.filter((id) => !offSet.has(id));
+        }
+        const { sent, failed } = await sendToUsers(msgAdmin, recipients, title, preview, url);
+        return json({ sent, failed });
       }
       if (kind !== 'notification' || !notification_id) return json({ error: 'kind "notification" and notification_id are required' }, 400);
       const cronAdmin = createClient(
@@ -148,7 +187,8 @@ Deno.serve(async (req) => {
       if (!notification) return json({ skipped: 'notification not found' });
       // Tapping opens the Live page for a "we're live" alert (sql/173),
       // otherwise the Notifications list.
-      const openUrl = notification.type === 'live_started' ? './live.html' : './?notifications=1';
+      const openUrl = notification.type === 'live_started' ? './live.html'
+        : notification.type === 'message_request' ? './?chat=requests' : './?notifications=1';
       const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, openUrl);
       return json({ sent, failed });
     }
