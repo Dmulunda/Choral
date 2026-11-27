@@ -225,3 +225,17 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
   limits embedding inside other apps); Zoom/Meet links and in-person
   meetings are also supported. `send-push` redeployed (meeting
   notifications open Messages → Meetings).
+
+## Streaming page with Restream (Main only, November 26, 2026)
+- `sql/177` applied (`restream_connection`, `can_manage_streaming`,
+  `get_restream_app`). Edge function `restream` deployed (JWT check OFF;
+  it checks the caller itself). New page "Streaming" for Media & Tech
+  admins and Super Admin (js/streamingPage.js).
+- One-time setup:
+  1. https://developers.restream.io → sign in with the church's Restream
+     account → create an application. Redirect URI:
+     `https://ezrwmplohjvttwosqvrn.supabase.co/functions/v1/restream`
+  2. Store its Client ID and Client Secret in Vault (SQL editor):
+     `select vault.create_secret('<client id>', 'restream_client_id', 'Restream app id');`
+     `select vault.create_secret('<client secret>', 'restream_client_secret', 'Restream app secret');`
+  3. In the app: Streaming → Connect Restream → sign in → Allow.

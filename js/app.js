@@ -33,6 +33,7 @@ import { renderPastoralVisitsTab, probePastoralVisits } from './pastoralVisitsPa
 import { renderCalendarTab } from './calendarPage.js';
 import { renderChildCheckinTab } from './childCheckinPage.js';
 import { renderFlyersTab } from './flyersPage.js';
+import { renderStreamingTab } from './streamingPage.js';
 import { renderBudgetPageTab } from './budgetPage.js';
 import { renderOfferingsPageTab } from './offeringsPage.js';
 import { loadSchoolAdminStatus } from './schoolAdmin.js';
@@ -156,6 +157,7 @@ const lazyTabs = {
   visits: renderPastoralVisitsTab,
   calendar: renderCalendarTab,
   flyers: renderFlyersTab,
+  streaming: renderStreamingTab,
   budget: renderBudgetPageTab,
   offerings: renderOfferingsPageTab,
   'pastor-meetings': renderPastorMeetingsTab,
@@ -350,7 +352,7 @@ const TAB_KIND_MAP = {
 // department-relative tab correctly does. Before this existed, being
 // on Site Admin (or any of these) when a reload fired silently
 // bounced you back to Home/Dashboard.
-const GLOBAL_STANDALONE_TABS = new Set(['training', 'service-program', 'tax', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
+const GLOBAL_STANDALONE_TABS = new Set(['training', 'service-program', 'tax', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'streaming', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
 
 function resolveLandingTab(previousTabName, active, isChoir) {
   const mapping = TAB_KIND_MAP[previousTabName];
@@ -431,7 +433,7 @@ function isMediaAdmin() {
 function isAnyDepartmentAdmin() {
   return getMyDepartments().some((d) => ADMIN_ROLES.includes(d.role));
 }
-const MEDIA_ADMIN_TABS = ['events', 'flyers', 'dept-projection', 'dept-equipment'];
+const MEDIA_ADMIN_TABS = ['events', 'flyers', 'streaming', 'dept-projection', 'dept-equipment'];
 function canOpenTab(name) {
   if (MEDIA_ADMIN_TABS.includes(name)) return isMediaAdmin();
   return true;
@@ -985,7 +987,7 @@ function buildQuickAccessItems() {
     { icon: '📖', label: t('nav.serviceProgram'), tab: 'service-program' },
     { icon: '🧾', label: t('nav.tax'), tab: 'tax' },
   );
-  if (isMediaAdmin()) items.push({ icon: '🎟️', label: t('nav.events'), tab: 'events' }, { icon: '🖼️', label: t('nav.flyers'), tab: 'flyers' });
+  if (isMediaAdmin()) items.push({ icon: '🎟️', label: t('nav.events'), tab: 'events' }, { icon: '🖼️', label: t('nav.flyers'), tab: 'flyers' }, { icon: '🔴', label: t('nav.streaming'), tab: 'streaming' });
   if (hasAnyDeptLeadership()) items.push({ icon: '💰', label: t('nav.budget'), tab: 'budget' });
   if (canRecordOfferings()) items.push({ icon: '🙏', label: t('nav.offerings'), tab: 'offerings' });
   if (active) {
