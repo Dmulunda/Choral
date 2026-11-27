@@ -155,7 +155,8 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen, 
       if (mutedTypes.has(row.type)) return;
       // "We're live" (sql/173): tapping goes to the Live page.
       const openFor = row.type === 'live_started' ? () => { location.href = 'live.html'; }
-        : row.type === 'message_request' ? () => onOpenChat?.('requests') : onOpen;
+        : row.type === 'message_request' ? () => onOpenChat?.('requests')
+        : (row.type === 'meeting_invite' || row.type === 'meeting_starting') ? () => onOpenChat?.('meetings') : onOpen;
       showPopup(row, openFor);
     })
     // New private / group messages (sql/175): pop-up unless that chat is
@@ -192,7 +193,7 @@ function messagePreview(m) {
 
 export function parseChatTarget(value) {
   if (!value || value === '1') return null;
-  if (value === 'requests') return 'requests';
+  if (value === 'requests' || value === 'meetings') return value;
   const [type, id] = String(value).split(':');
   return (type === 'dm' || type === 'group') && id ? { type, id } : null;
 }

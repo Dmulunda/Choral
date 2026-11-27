@@ -217,3 +217,11 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
 - Rule change: members who are not leaders now send a request before writing
   to someone new (existing conversations keep working). Leaders (pastoral
   team, department admins/secretaries) write to anyone.
+- `sql/176` applied: scheduled meetings (`meetings`, `meeting_invitees`,
+  `create_meeting`, `add_meeting_invitees`, `respond_meeting`,
+  `set_meeting_role`, `cancel_meeting`), reminders the day before and 15
+  minutes before (pg_cron `send-meeting-reminders`, every 5 minutes).
+  Video meetings use a private Jitsi room opened in its own tab (meet.jit.si
+  limits embedding inside other apps); Zoom/Meet links and in-person
+  meetings are also supported. `send-push` redeployed (meeting
+  notifications open Messages → Meetings).

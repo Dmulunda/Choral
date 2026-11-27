@@ -1,4 +1,5 @@
-// Messages: private chats, message requests, private groups (sql/175).
+// Messages: private chats, message requests, private groups (sql/175),
+// meetings (sql/176, js/components/meetingsPanel.js).
 //
 // One full-screen window, like WhatsApp:
 //   * Chats: private conversations and groups, newest first, with unread
@@ -17,6 +18,7 @@ import { t, formatDate, appLocale } from '../i18n.js';
 import { safeFileName } from '../utils/safeFileName.js';
 import { confirmDialog } from './confirmDialog.js';
 import { markSeen, attachSeenBy } from './seenBy.js';
+import { createMeetingsPanel } from './meetingsPanel.js';
 
 const BUCKET = 'chat-attachments';
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -96,9 +98,9 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
           <button type="button" data-close class="text-slate-400 hover:text-slate-600 text-2xl leading-none px-1" aria-label="${esc(t('pushPrompt.close'))}">×</button>
         </div>
       </div>
-      <div class="flex gap-1 px-3 pt-2" data-tabs>
-        ${[['chats', t('chat.tabChats')], ['requests', t('chat.tabRequests')], ['announcements', t('inbox.announcementsTab')]].map(([k, label]) => `
-          <button type="button" data-tab="${k}" class="px-3 py-1.5 rounded-full text-sm font-medium ${tab === k ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">${esc(label)}<span data-count="${k}"></span></button>`).join('')}
+      <div class="flex gap-1 px-3 pt-2 overflow-x-auto" data-tabs>
+        ${[['chats', t('chat.tabChats')], ['requests', t('chat.tabRequests')], ['meetings', t('meet.tab')], ['announcements', t('inbox.announcementsTab')]].map(([k, label]) => `
+          <button type="button" data-tab="${k}" class="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-sm font-medium ${tab === k ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">${esc(label)}<span data-count="${k}"></span></button>`).join('')}
       </div>
       <div class="flex-1 overflow-y-auto" data-body><p class="p-4 text-sm text-slate-500">${esc(t('common.loading'))}</p></div>`;
     panel.querySelector('[data-close]').addEventListener('click', close);
@@ -108,6 +110,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     refreshRequestCount();
     if (tab === 'chats') await renderChats(body);
     else if (tab === 'requests') await renderRequests(body);
+    else if (tab === 'meetings') await meetings.render(body);
     else await renderAnnouncements(body);
   }
 
@@ -660,11 +663,13 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
             </li>`).join('')}</ul>
         </div>
         <div class="space-y-2 pt-2 border-t border-slate-100">
+          <button type="button" data-meet class="w-full py-2 rounded-xl border border-indigo-200 text-indigo-700 text-sm font-semibold">📅 ${esc(t('meet.scheduleForGroup'))}</button>
           <button type="button" data-leave class="w-full py-2 rounded-xl border border-rose-200 text-rose-700 text-sm font-semibold">${esc(t('chat.leaveGroup'))}</button>
           ${isAdmin ? `<button type="button" data-delete class="w-full py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">${esc(t('chat.deleteGroup'))}</button>` : ''}
         </div>
       </div>`;
     panel.querySelector('[data-back]').addEventListener('click', () => openThread({ type: 'group', id: groupId }));
+    panel.querySelector('[data-meet]').addEventListener('click', () => meetings.showForm({ groupId }));
     panel.querySelector('[data-mute]').addEventListener('change', async (e) => {
       await supabase.rpc('set_group_muted', { p_group: groupId, p_muted: e.target.checked });
     });
@@ -738,10 +743,15 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       .subscribe();
   }
 
+  const meetings = createMeetingsPanel({
+    supabase, me, names, loadNames, personPicker, panel, subHeader,
+    onBack: () => showList('meetings'),
+  });
+
   function open(target) {
     document.body.appendChild(root);
     subscribe();
-    if (target === 'requests') showList('requests');
+    if (target === 'requests' || target === 'meetings') showList(target);
     else if (target?.type && target?.id) openThread(target);
     else showList('chats');
   }

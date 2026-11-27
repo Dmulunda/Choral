@@ -24,6 +24,8 @@ const PREFERENCE_TYPES = [
   { type: 'direct_message', labelKey: 'notifications.type.directMessage' },
   { type: 'group_message', labelKey: 'notifications.type.groupMessage' },
   { type: 'message_request', labelKey: 'notifications.type.messageRequest' },
+  { type: 'meeting_invite', labelKey: 'notifications.type.meetingInvite' },
+  { type: 'meeting_starting', labelKey: 'notifications.type.meetingStarting' },
   { type: 'disciplinary_letter', labelKey: 'notifications.type.disciplinaryLetter' },
   { type: 'app_suggestion', labelKey: 'notifications.type.appSuggestion' },
   { type: 'guest_follow_up_reminder', labelKey: 'notifications.type.guestFollowUpReminder' },

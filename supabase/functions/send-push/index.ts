@@ -188,7 +188,9 @@ Deno.serve(async (req) => {
       // Tapping opens the Live page for a "we're live" alert (sql/173),
       // otherwise the Notifications list.
       const openUrl = notification.type === 'live_started' ? './live.html'
-        : notification.type === 'message_request' ? './?chat=requests' : './?notifications=1';
+        : notification.type === 'message_request' ? './?chat=requests'
+        : (notification.type === 'meeting_invite' || notification.type === 'meeting_starting') ? './?chat=meetings'
+        : './?notifications=1';
       const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, openUrl);
       return json({ sent, failed });
     }
