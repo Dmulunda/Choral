@@ -353,7 +353,7 @@ function sampleColors(ctx, box, imgW, imgH) {
 export async function renderFlyerEditor(container, {
   supabase, tenantId, currentUserId, canManage,
   flyerId, template, sizeKey, logoUrl, eventPrefill, resumeDraft,
-  onBack, onSaved, openDownload = false, aiDesign = null,
+  onBack, onSaved, openDownload = false, aiDesign = null, canDownload = false,
 }) {
   if (activeDraftInterval) { clearInterval(activeDraftInterval); activeDraftInterval = null; }
   if (activeKeyHandler) { document.removeEventListener('keydown', activeKeyHandler); activeKeyHandler = null; }
@@ -407,7 +407,7 @@ export async function renderFlyerEditor(container, {
               ${icon('page')}
               <select data-el="format-select" aria-label="${escapeAttr(t('flyers.format.label'))}">${sizeOptions()}</select>
             </label>` : ''}
-          ${btn('download', t('flyers.download'), 'download')}
+          ${canDownload ? btn('download', t('flyers.download'), 'download') : ''}
           ${canManage ? `<button type="button" data-action="save" class="fly-btn fly-btn--primary">${t('flyers.save')}</button>` : ''}
         </div>
       </div>
@@ -1750,7 +1750,8 @@ export async function renderFlyerEditor(container, {
   }
 
   function wireExports() {
-    container.querySelector('[data-action="download"]').addEventListener('click', openDownloadDialog);
+    if (!canDownload) return;
+    container.querySelector('[data-action="download"]')?.addEventListener('click', openDownloadDialog);
     if (openDownload) setTimeout(openDownloadDialog, 50);
   }
 }

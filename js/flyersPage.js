@@ -5,7 +5,7 @@
 // js/eventsPage.js (department admin of some department, or Super
 // Admin, via can_manage_flyers() on the DB side -- this page's own
 // show/hide of buttons is a convenience, not the real gate).
-import { getEffectiveSupabase, getGlobalRole } from './departments.js';
+import { getEffectiveSupabase, getGlobalRole, getMyDepartments } from './departments.js';
 import { renderFlyerEditor, loadFlyerDraft, clearFlyerDraft } from './components/flyerEditor.js';
 import { FLYER_TEMPLATES, FLYER_SIZES } from './flyerTemplates.js';
 import { confirmDialog } from './components/confirmDialog.js';
@@ -36,6 +36,9 @@ export async function renderFlyersTab() {
   const isSuperAdmin = getGlobalRole() === 'super_admin';
   const { data: myAdminDepts } = await supabase.from('department_memberships').select('department_id').eq('user_id', user.id).eq('role', 'admin').eq('status', 'approved');
   const canManage = isSuperAdmin || (myAdminDepts || []).length > 0;
+  // Downloading flyers is for the Media team only (Media & Tech admins and
+  // Super Admin), like the Flyers page itself.
+  const canDownload = isSuperAdmin || (getMyDepartments() || []).some((d) => d.key === 'media_tech' && ['admin', 'super_admin'].includes(d.role));
   const tenantId = null; // Main is single-tenant -- no tenant_id column on flyers here
   const { data: branding } = await supabase.from('church_branding').select('logo_url').eq('id', true).maybeSingle();
   const logoUrl = branding?.logo_url || null;
@@ -145,7 +148,7 @@ export async function renderFlyersTab() {
   function openEditor(opts) {
     editorAreaEl.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     renderFlyerEditor(editorAreaEl, {
-      supabase, tenantId, currentUserId: user.id, canManage,
+      supabase, tenantId, currentUserId: user.id, canManage, canDownload,
       logoUrl: null,
       ...opts,
       onBack: () => { editorAreaEl.innerHTML = ''; listAreaEl.classList.remove('hidden'); loadList(); },
@@ -176,7 +179,7 @@ export async function renderFlyersTab() {
           <div class="p-2">
             <p class="text-xs font-medium text-slate-700 truncate">${escapeHtml(f.title)}</p>
             <div class="flex items-center gap-2 mt-1 flex-wrap">
-              <button type="button" data-action="download" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-medium">⬇ ${t('flyers.download')}</button>
+              ${canDownload ? `<button type="button" data-action="download" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-medium">⬇ ${t('flyers.download')}</button>` : ''}
               ${canManage ? `<button type="button" data-action="duplicate" class="text-[11px] text-indigo-600 hover:text-indigo-700">${t('flyers.duplicate')}</button>` : ''}
               ${canManage ? `<button type="button" data-action="delete" class="text-[11px] text-rose-600 hover:text-rose-700">${t('flyers.delete')}</button>` : ''}
             </div>
@@ -192,7 +195,7 @@ export async function renderFlyersTab() {
         listAreaEl.classList.add('hidden');
         openEditor({ flyerId: id });
       });
-      card.querySelector('[data-action="download"]').addEventListener('click', (e) => {
+      card.querySelector('[data-action="download"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         listAreaEl.classList.add('hidden');
         openEditor({ flyerId: id, openDownload: true });

@@ -241,7 +241,7 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
   3. In the app: Streaming → Connect Restream → sign in → Allow.
 
 ## Flyers: download for everyone + Create with AI (Dec 1, 2026)
-- **Download** button on every flyer card (everyone) and in the editor: pick a size
+- **Download** button on every flyer card and in the editor, for Media & Tech admins and Super Admin only: pick a size
   (Instagram, Facebook, YouTube thumbnail, 16:9, original), whole-with-blurred-edges
   or fill-and-crop, and PNG/JPG/PDF.
 - **✨ Create with AI** (flyer managers): 2–3 flyers in, one editable flyer out.
