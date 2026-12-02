@@ -38,6 +38,7 @@ async function call(supabase, action, extra = {}) {
 }
 
 const CARD = 'bg-white rounded-xl shadow p-4 sm:p-5';
+const REDIRECT_URI = 'https://ezrwmplohjvttwosqvrn.supabase.co/functions/v1/restream';
 
 export async function renderStreamingTab() {
   const supabase = getEffectiveSupabase();
@@ -73,9 +74,20 @@ export async function renderStreamingTab() {
     container.innerHTML = `<div class="space-y-4">${liveCard}
       <div class="${CARD}">
         <h2 class="font-semibold text-slate-900 mb-1">Restream</h2>
-        <p class="text-sm text-slate-600">${esc(t('stream.notConfigured'))}</p>
+        <p class="text-sm text-slate-600 mb-3">${esc(t('stream.notConfigured'))}</p>
+        <ol class="text-sm text-slate-700 list-decimal pl-5 space-y-1.5">
+          <li>${esc(t('stream.setup1'))} <a href="https://developers.restream.io/" target="_blank" rel="noopener" class="text-indigo-600 underline">developers.restream.io</a></li>
+          <li>${esc(t('stream.setup2'))}
+            <div class="flex items-center gap-2 mt-1"><code class="flex-1 min-w-0 truncate bg-slate-100 rounded px-2 py-1.5 text-xs">${esc(REDIRECT_URI)}</code>
+            <button type="button" data-copy-redirect class="px-2 py-1 rounded border border-slate-300 text-xs">${esc(t('stream.copy'))}</button></div></li>
+          <li>${esc(t('stream.setup3'))}</li>
+          <li>${esc(t('stream.setup4'))}</li>
+        </ol>
       </div></div>`;
     container.querySelector('[data-refresh]').addEventListener('click', renderStreamingTab);
+    container.querySelector('[data-copy-redirect]').addEventListener('click', async (e) => {
+      try { await navigator.clipboard.writeText(REDIRECT_URI); e.target.textContent = '✓'; } catch { /* not allowed */ }
+    });
     return;
   }
 
