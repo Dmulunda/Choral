@@ -239,3 +239,12 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
      `select vault.create_secret('<client id>', 'restream_client_id', 'Restream app id');`
      `select vault.create_secret('<client secret>', 'restream_client_secret', 'Restream app secret');`
   3. In the app: Streaming → Connect Restream → sign in → Allow.
+
+## Flyers: download for everyone + Create with AI (Dec 1, 2026)
+- **Download** button on every flyer card (everyone) and in the editor: pick a size
+  (Instagram, Facebook, YouTube thumbnail, 16:9, original), whole-with-blurred-edges
+  or fill-and-crop, and PNG/JPG/PDF.
+- **✨ Create with AI** (flyer managers): 2–3 flyers in, one editable flyer out.
+  Server function `ai-flyer` (deployed, uses `ANTHROPIC_API_KEY`; model
+  `AI_FLYER_MODEL`, default `claude-sonnet-5-5`; 15 per person per day,
+  logged in `ai_usage_log` as task `flyer`). Nothing else to set up.
