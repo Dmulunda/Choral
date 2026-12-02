@@ -3,9 +3,10 @@
 // For Media & Tech admins and the Super Admin (same as Events/Flyers).
 //
 //  * Connect Restream once (Restream's own login page).
-//  * Platforms: each connected platform with an on/off switch. Restream
-//    applies it right away, even during a broadcast.
-//  * Title & description: set on every platform that is on.
+//  * Platforms: each connected platform and whether it is on or off.
+//    Switching platforms and titles is done in Restream itself (its public
+//    API no longer allows apps to switch channels or edit titles; checked
+//    Dec 2026), so the page links there.
 //  * vMix settings: server address and stream key (hidden until shown).
 //  * Live status. Members get the "We're live" alert automatically
 //    (sql/173) when the church is live on YouTube.
@@ -131,23 +132,9 @@ export async function renderStreamingTab() {
             <p class="text-sm font-medium text-slate-900 truncate">${esc(c.name || '—')}</p>
             <p class="text-xs text-slate-500">${esc(c.platform || '')}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener" class="text-indigo-600 underline">${esc(t('stream.open'))}</a>` : ''}</p>
           </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" data-toggle class="sr-only peer" ${c.active ? 'checked' : ''} />
-            <span class="w-11 h-6 rounded-full bg-slate-300 peer-checked:bg-emerald-500 transition-colors"></span>
-            <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
-          </label>
+          <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${c.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${esc(c.active ? t('stream.on') : t('stream.off'))}</span>
         </li>`).join('')}</ul>` : `<p class="text-sm text-slate-500">${esc(t('stream.noPlatforms'))}</p>`}
-      <a href="https://app.restream.io/" target="_blank" rel="noopener" class="inline-block mt-3 text-sm font-medium text-indigo-600">+ ${esc(t('stream.addPlatform'))}</a>
-      <p data-toggle-status class="text-xs text-rose-600 mt-1"></p>
-    </div>
-
-    <div class="${CARD}">
-      <h2 class="font-semibold text-slate-900 mb-1">${esc(t('stream.titleHeading'))}</h2>
-      <p class="text-xs text-slate-500 mb-3">${esc(t('stream.titleHint'))}</p>
-      <input type="text" data-title maxlength="140" placeholder="${esc(t('stream.titlePlaceholder'))}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm mb-2" />
-      <textarea data-desc rows="3" maxlength="4000" placeholder="${esc(t('stream.descPlaceholder'))}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
-      <button type="button" data-apply class="mt-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold">${esc(t('stream.apply'))}</button>
-      <p data-meta-status class="text-sm mt-2"></p>
+      <a href="https://app.restream.io/" target="_blank" rel="noopener" class="inline-block mt-3 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold">${esc(t('stream.manageInRestream'))} ↗</a>
     </div>
 
     <div class="${CARD}">
@@ -164,49 +151,6 @@ export async function renderStreamingTab() {
   </div>`;
 
   container.querySelector('[data-refresh]').addEventListener('click', renderStreamingTab);
-
-  container.querySelectorAll('[data-channel]').forEach((li) => {
-    const box = li.querySelector('[data-toggle]');
-    box.addEventListener('change', async () => {
-      box.disabled = true;
-      const msg = container.querySelector('[data-toggle-status]');
-      msg.textContent = '';
-      try {
-        await call(supabase, 'toggle', { channel_id: Number(li.dataset.channel), active: box.checked });
-        const n = container.querySelectorAll('[data-toggle]:checked').length;
-        const counter = container.querySelector('[data-active-count]');
-        if (counter) counter.textContent = t('stream.activeCount', { n, total: channels.length });
-      } catch (e) {
-        box.checked = !box.checked;
-        msg.textContent = e.message;
-      } finally {
-        box.disabled = false;
-      }
-    });
-  });
-
-  container.querySelector('[data-apply]').addEventListener('click', async (e) => {
-    const out = container.querySelector('[data-meta-status]');
-    const title = container.querySelector('[data-title]').value.trim();
-    if (!title) { out.className = 'text-sm mt-2 text-rose-600'; out.textContent = t('stream.needTitle'); return; }
-    e.target.disabled = true;
-    out.className = 'text-sm mt-2 text-slate-500';
-    out.textContent = t('common.loading');
-    try {
-      const { results } = await call(supabase, 'meta', { title, description: container.querySelector('[data-desc]').value });
-      const ok = results.filter((r) => r.ok).map((r) => r.name);
-      const bad = results.filter((r) => !r.ok).map((r) => r.name);
-      out.className = `text-sm mt-2 ${bad.length ? 'text-amber-700' : 'text-emerald-700'}`;
-      out.textContent = results.length
-        ? `${ok.length ? `✅ ${t('stream.appliedTo', { list: ok.join(', ') })}` : ''}${bad.length ? ` ⚠️ ${t('stream.notAppliedTo', { list: bad.join(', ') })}` : ''}`
-        : t('stream.noActive');
-    } catch (err) {
-      out.className = 'text-sm mt-2 text-rose-600';
-      out.textContent = err.message;
-    } finally {
-      e.target.disabled = false;
-    }
-  });
 
   container.querySelector('[data-show-key]').addEventListener('click', async (e) => {
     const box = container.querySelector('[data-key-box]');
