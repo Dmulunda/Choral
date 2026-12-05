@@ -322,7 +322,7 @@ export function renderAdminAutoPlanner(container, { supabase, adminUserId }) {
         const proceed = await checkAndConfirmBatchAssignment({
           supabase,
           departmentId: choirDept.id,
-          assignments: rows.map((r) => ({ userId: r.singer_id, userLabel: singersById.get(r.singer_id) || r.singer_id, date: dateStr })),
+          assignments: rows.map((r) => ({ userId: r.singer_id, userLabel: singersById.get(r.singer_id) || r.singer_id, date: dateStr, jobLabel: r.voice_part })),
         });
         if (!proceed) { statusEl.textContent = ''; return; }
       }
