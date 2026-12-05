@@ -15,6 +15,7 @@ import { renderDeptDashboardTab, HEADCOUNT_DEPARTMENT_KEYS } from './deptDashboa
 import { renderHeadcountTallyTab } from './headcountTallyPage.js';
 import { renderDeptProjectionTab, teardownProjectionIfActive } from './deptProjection.js';
 import { renderDepartmentSuppliesTab } from './components/departmentSupplies.js';
+import { renderServiceFlyersTab } from './components/serviceFlyers.js';
 import { renderEquipmentInventoryTab, renderInventoryPage, probeInventoryPage, equipmentExtendedAvailable } from './components/equipmentInventory.js';
 import { renderDeptSchedulingTab } from './deptScheduling.js';
 import { renderSuperAdminHomeTab, openGuestOnboardingHub, openDirectory } from './superAdminHome.js';
@@ -141,6 +142,7 @@ const lazyTabs = {
   'dept-supplies': renderDepartmentSuppliesTab,
   'child-checkin': renderChildCheckinTab,
   'dept-equipment': renderEquipmentInventoryTab,
+  'dept-service-flyers': renderServiceFlyersTab,
   inventory: renderInventoryPage,
   'headcount-tally': renderHeadcountTallyTab,
   'super-home': renderSuperAdminHomeTab,
@@ -258,7 +260,7 @@ try { departmentLastTab = JSON.parse(localStorage.getItem(DEPARTMENT_LAST_TAB_KE
 const DEPARTMENT_RELATIVE_TABS = new Set([
   'dashboard', 'scheduling', 'songbook', 'voice-exercises', 'uniform', 'members',
   'dept-dashboard', 'dept-scheduling', 'dept-projection', 'headcount-tally',
-  'dept-supplies', 'dept-equipment', 'child-checkin',
+  'dept-supplies', 'dept-equipment', 'dept-service-flyers', 'child-checkin',
 ]);
 
 // Exported so other tab modules can navigate the user elsewhere --
@@ -389,6 +391,7 @@ function rememberedDeptTab(active, isChoir) {
     case 'uniform': return (isChoir || active.key === 'ushers') ? tab : null;
     case 'dept-projection': return active.key === 'media_tech' && isMediaAdmin() ? tab : null;
     case 'dept-equipment': return active.key === 'media_tech' && isMediaAdmin() ? tab : null;
+    case 'dept-service-flyers': return active.key === 'media_tech' && isMediaAdmin() ? tab : null;
     case 'dept-supplies': return active.key === 'cleaning' || ADMIN_ROLES.includes(active.role) ? tab : null;
     case 'child-checkin': return active.key === 'ecodem' && childCheckinAvailable ? tab : null;
     case 'headcount-tally': return HEADCOUNT_DEPARTMENT_KEYS.includes(active.key) ? tab : null;
@@ -433,7 +436,7 @@ function isMediaAdmin() {
 function isAnyDepartmentAdmin() {
   return getMyDepartments().some((d) => ADMIN_ROLES.includes(d.role));
 }
-const MEDIA_ADMIN_TABS = ['events', 'flyers', 'streaming', 'dept-projection', 'dept-equipment'];
+const MEDIA_ADMIN_TABS = ['events', 'flyers', 'streaming', 'dept-projection', 'dept-equipment', 'dept-service-flyers'];
 function canOpenTab(name) {
   if (MEDIA_ADMIN_TABS.includes(name)) return isMediaAdmin();
   return true;
@@ -719,6 +722,7 @@ function applyActiveDepartment() {
   const mediaAdminHere = isDeptDashboardKind && active.key === 'media_tech' && isMediaAdmin();
   forEachNavGroup('dept-projection-nav', (el) => el.classList.toggle('hidden', !mediaAdminHere));
   forEachNavGroup('dept-equipment-nav', (el) => el.classList.toggle('hidden', !mediaAdminHere));
+  forEachNavGroup('dept-service-flyers-nav', (el) => el.classList.toggle('hidden', !mediaAdminHere));
   // Supplies: Cleaning (all members) and every department's admins.
   forEachNavGroup('dept-supplies-nav', (el) => el.classList.toggle('hidden', !(isDeptDashboardKind && (active.key === 'cleaning' || ADMIN_ROLES.includes(active.role)))));
   // Children's check-in: Sunday School only, once sql/149 is applied.
@@ -753,6 +757,7 @@ function applyActiveDepartment() {
     loadedTabs.delete('dept-scheduling');
     loadedTabs.delete('dept-projection');
     loadedTabs.delete('dept-equipment');
+    loadedTabs.delete('dept-service-flyers');
     loadedTabs.delete('dept-supplies');
     loadedTabs.delete('child-checkin');
     loadedTabs.delete('headcount-tally');
@@ -1000,6 +1005,7 @@ function buildQuickAccessItems() {
     if (isChoir || active.key === 'ushers') items.push({ icon: '🎽', label: t('nav.uniform'), tab: 'uniform' });
     if (active.key === 'media_tech' && isMediaAdmin()) items.push({ icon: '🎥', label: t('nav.projection'), tab: 'dept-projection' });
     if (active.key === 'media_tech' && isMediaAdmin()) items.push({ icon: '🎦', label: t('nav.equipment'), tab: 'dept-equipment' });
+    if (active.key === 'media_tech' && isMediaAdmin()) items.push({ icon: '📺', label: t('serviceFlyers.title'), tab: 'dept-service-flyers' });
     if (active.key === 'cleaning' || ADMIN_ROLES.includes(active.role)) items.push({ icon: '🧹', label: t('nav.supplies'), tab: 'dept-supplies' });
     if (active.key === 'ecodem' && childCheckinAvailable) items.push({ icon: '🧒', label: t('childCheckin.title'), tab: 'child-checkin' });
     if (HEADCOUNT_DEPARTMENT_KEYS.includes(active.key)) items.push({ icon: '🔢', label: t('nav.headcountTally'), tab: 'headcount-tally' });

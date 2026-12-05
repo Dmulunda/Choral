@@ -763,20 +763,37 @@ export function renderProjectionControl(container, { supabase }) {
         if (!r.program?.flyer_storage_path || seen.has(r.program.id)) return;
         seen.set(r.program.id, { id: r.program.id, title: r.program.title, date: r.date, path: r.program.flyer_storage_path });
       });
-      calendarFlyers = [...seen.values()];
+      let fromCalendar = [...seen.values()];
+      if (fromCalendar.length) {
+        const { data: signed } = await supabase.storage.from(CALENDAR_FLYER_BUCKET)
+          .createSignedUrls(fromCalendar.map((f) => f.path), 6 * 3600);
+        fromCalendar.forEach((f, i) => { f.url = signed?.[i]?.signedUrl || null; f.kind = 'calendar'; });
+        fromCalendar = fromCalendar.filter((f) => f.url);
+      }
+      // Flyers Media admins chose for a service (Flyers → Service flyers),
+      // today and the next two weeks, shown first.
+      const until = new Date();
+      until.setDate(until.getDate() + 14);
+      const untilIso = `${until.getFullYear()}-${String(until.getMonth() + 1).padStart(2, '0')}-${String(until.getDate()).padStart(2, '0')}`;
+      const { data: svc } = await supabase.from('service_flyers')
+        .select('id, service_date, title, image_path')
+        .gte('service_date', todayLocal()).lte('service_date', untilIso)
+        .order('service_date').order('sort_order').order('created_at');
+      const fromService = (svc || []).map((r) => ({
+        id: r.id, kind: 'service', title: r.title, date: r.service_date,
+        url: supabase.storage.from('flyers').getPublicUrl(r.image_path).data.publicUrl,
+      }));
+      calendarFlyers = [...fromService, ...fromCalendar];
       if (!calendarFlyers.length) {
         calendarFlyerListEl.innerHTML = `<p class="text-xs text-slate-400">${t('projection.calendarFlyersNone')}</p>`;
         return;
       }
-      const { data: signed } = await supabase.storage.from(CALENDAR_FLYER_BUCKET)
-        .createSignedUrls(calendarFlyers.map((f) => f.path), 6 * 3600);
-      calendarFlyers.forEach((f, i) => { f.url = signed?.[i]?.signedUrl || null; });
-      calendarFlyers = calendarFlyers.filter((f) => f.url);
+      const today = todayLocal();
       calendarFlyerListEl.innerHTML = calendarFlyers.map((f, i) => `
-        <button type="button" data-calendar-flyer="${i}" title="${escapeAttr(f.title)}" class="shrink-0 w-28 text-left rounded-lg bg-white border border-slate-200 hover:border-indigo-400 overflow-hidden">
+        <button type="button" data-calendar-flyer="${i}" title="${escapeAttr(f.title)}" class="shrink-0 w-28 text-left rounded-lg bg-white border ${f.kind === 'service' ? 'border-emerald-300' : 'border-slate-200'} hover:border-indigo-400 overflow-hidden">
           <img src="${escapeAttr(f.url)}" alt="" class="w-28 h-20 object-cover bg-slate-100" />
           <span class="block px-1.5 pt-1 text-[11px] font-medium text-slate-700 truncate">${escapeHtml(f.title)}</span>
-          <span class="block px-1.5 pb-1 text-[10px] text-slate-400">${escapeHtml(f.date)}</span>
+          <span class="block px-1.5 pb-1 text-[10px] ${f.kind === 'service' ? 'text-emerald-700' : 'text-slate-400'}">${f.kind === 'service' ? '📺' : '📅'} ${escapeHtml(f.date === today ? t('projection.flyerToday') : f.date)}</span>
         </button>`).join('');
       calendarFlyerListEl.querySelectorAll('[data-calendar-flyer]').forEach((btn) => btn.addEventListener('click', async () => {
         const f = calendarFlyers[Number(btn.dataset.calendarFlyer)];

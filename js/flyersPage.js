@@ -9,6 +9,7 @@ import { getEffectiveSupabase, getGlobalRole, getMyDepartments } from './departm
 import { renderFlyerEditor, loadFlyerDraft, clearFlyerDraft } from './components/flyerEditor.js';
 import { FLYER_TEMPLATES, FLYER_SIZES } from './flyerTemplates.js';
 import { confirmDialog } from './components/confirmDialog.js';
+import { renderServiceFlyersPanel } from './components/serviceFlyers.js';
 import { t } from './i18n.js';
 
 // Set by eventsPage.js's own "Create Flyer" button right before it
@@ -46,11 +47,13 @@ export async function renderFlyersTab() {
   container.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <p class="text-sm text-slate-500 min-w-[12rem] flex-1">${t('flyers.intro')}</p>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+      ${canDownload ? `<button type="button" data-action="service-flyers" class="px-4 py-2 rounded-lg bg-white border border-emerald-300 text-emerald-700 text-sm font-medium hover:bg-emerald-50 whitespace-nowrap">📺 ${t('serviceFlyers.title')}</button>` : ''}
       ${canManage ? `<button type="button" data-action="ai-flyer" class="px-4 py-2 rounded-lg bg-white border border-indigo-300 text-indigo-700 text-sm font-medium hover:bg-indigo-50 whitespace-nowrap">✨ ${t('flyers.ai.button')}</button>` : ''}
       ${canManage ? `<button type="button" data-action="new-flyer" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 whitespace-nowrap">${t('flyers.newFlyer')}</button>` : ''}
       </div>
     </div>
+    <div data-el="service-area" class="hidden mb-4"></div>
     <div data-el="draft-banner" class="hidden mb-4"></div>
     <div data-el="template-picker" class="hidden mb-4"></div>
     <div data-el="list-area"></div>
@@ -90,6 +93,18 @@ export async function renderFlyersTab() {
       draftBannerEl.innerHTML = '';
     });
   }
+
+  const serviceAreaEl = container.querySelector('[data-el="service-area"]');
+  container.querySelector('[data-action="service-flyers"]')?.addEventListener('click', () => {
+    editorAreaEl.innerHTML = '';
+    templatePickerEl.classList.add('hidden');
+    listAreaEl.classList.add('hidden');
+    serviceAreaEl.classList.remove('hidden');
+    renderServiceFlyersPanel(serviceAreaEl, {
+      supabase,
+      onClose: () => { serviceAreaEl.classList.add('hidden'); serviceAreaEl.innerHTML = ''; listAreaEl.classList.remove('hidden'); },
+    });
+  });
 
   container.querySelector('[data-action="ai-flyer"]')?.addEventListener('click', () => {
     openAiFlyerDialog({

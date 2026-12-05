@@ -13,6 +13,7 @@
 import { t } from '../i18n.js';
 import { FLYER_SIZES } from '../flyerTemplates.js';
 import { registerUnsavedWork, unregisterUnsavedWork } from '../utils/unsavedWorkGuard.js';
+import { addServiceFlyer, nextServiceDate } from './serviceFlyers.js';
 import { confirmDialog } from './confirmDialog.js';
 
 let fabricPromise = null;
@@ -1703,6 +1704,15 @@ export async function renderFlyerEditor(container, {
           <div class="rounded-xl bg-slate-100 p-2 flex items-center justify-center min-h-[140px]"><img data-preview alt="" class="max-h-56 max-w-full shadow" /></div>
           <button type="button" data-go class="w-full py-2.5 rounded-xl bg-indigo-600 text-white font-semibold">⬇ ${escapeHtml(t('flyers.dl.download'))}</button>
           <p data-msg class="text-xs text-rose-600"></p>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+            <p class="text-sm font-semibold text-slate-700">📺 ${escapeHtml(t('serviceFlyers.addFromEditor'))}</p>
+            <p class="text-xs text-slate-500 mb-2">${escapeHtml(t('serviceFlyers.addFromEditorHint'))}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="date" data-sf-date class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+              <button type="button" data-sf-add class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">＋ ${escapeHtml(t('serviceFlyers.add'))}</button>
+            </div>
+            <p data-sf-msg class="text-xs mt-1"></p>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(root);
@@ -1723,6 +1733,34 @@ export async function renderFlyerEditor(container, {
     }
     root.querySelectorAll('input[type="radio"]').forEach((r) => r.addEventListener('change', () => { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 60); }));
     preview();
+    const sfDate = root.querySelector('[data-sf-date]');
+    sfDate.value = nextServiceDate();
+    root.querySelector('[data-sf-add]').addEventListener('click', async (e) => {
+      const m = root.querySelector('[data-sf-msg]');
+      if (!sfDate.value) return;
+      e.target.disabled = true;
+      m.className = 'text-xs mt-1 text-slate-500';
+      m.textContent = t('common.saving');
+      try {
+        // Full flyer, at most about 2400 px on its longest side.
+        const mult = Math.max(0.5, Math.min(3, 2400 / Math.max(size.width, size.height)));
+        canvas.discardActiveObject();
+        const blob = await (await fetch(exportDataUrl(mult))).blob();
+        const { data: savedRow } = await supabase.from('flyers').select('id').eq('id', workingFlyerId).maybeSingle();
+        await addServiceFlyer(supabase, {
+          blob, serviceDate: sfDate.value, title: titleInput.value.trim() || t('serviceFlyers.untitled'),
+          sourceFlyerId: savedRow ? workingFlyerId : null,
+        });
+        m.className = 'text-xs mt-1 text-emerald-700';
+        m.textContent = t('serviceFlyers.addedForDate', { date: sfDate.value });
+      } catch (err) {
+        m.className = 'text-xs mt-1 text-rose-600';
+        m.textContent = t('serviceFlyers.saveFailed', { message: err.message || String(err) });
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+
     root.querySelector('[data-go]').addEventListener('click', async (e) => {
       const tgt = targetOf();
       const type = pick('dl-type');

@@ -248,3 +248,11 @@ Console: French (Canada) recognition by default, a live "Entendu : « … »" li
   Server function `ai-flyer` (deployed, uses `ANTHROPIC_API_KEY`; model
   `AI_FLYER_MODEL`, default `claude-sonnet-5-5`; 15 per person per day,
   logged in `ai_usage_log` as task `flyer`). Nothing else to set up.
+
+## Service flyers (Dec 4, 2026)
+- `sql/179_service_flyers.sql` (applied): table `service_flyers`, function
+  `is_media_admin()` (Media & Tech admins + Super Admin manage; everyone reads).
+- Media & Tech → **Service flyers** tab, and a button on the Flyers page.
+  In a flyer's Download dialog: **Add to a service**.
+- Projection → Media → Image lists today's and the next 14 days' service
+  flyers, then the calendar (Church Program) flyers, converted to 16:9.
