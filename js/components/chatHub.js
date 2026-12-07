@@ -44,6 +44,7 @@ function timeFull(ts) {
   try { return new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ts)); } catch { return ts; }
 }
 function previewOf(m) {
+  if (m.deleted_at) return `🚫 ${t('chat.deletedShort')}`;
   if (m.body && m.body.trim()) return m.body.trim();
   if (m.attachment_kind === 'image') return `📷 ${t('chat.photo')}`;
   if (m.attachment_kind === 'audio') return `🎤 ${t('chat.voice')}`;
@@ -124,7 +125,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
   async function renderChats(body) {
     const [{ data: dms }, { data: memberships }] = await Promise.all([
       supabase.from('direct_messages')
-        .select('id, sender_id, recipient_id, body, attachment_kind, attachment_name, created_at, read_at')
+        .select('id, sender_id, recipient_id, body, attachment_kind, attachment_name, created_at, read_at, deleted_at')
         .or(`sender_id.eq.${me},recipient_id.eq.${me}`)
         .order('created_at', { ascending: false }).limit(600),
       supabase.from('chat_group_members').select('group_id, last_read_at, muted, group:chat_groups ( id, name )').eq('user_id', me),
@@ -140,7 +141,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     let groupMsgs = [];
     if (groupIds.length) {
       const { data } = await supabase.from('group_messages')
-        .select('id, group_id, sender_id, body, attachment_kind, attachment_name, created_at')
+        .select('id, group_id, sender_id, body, attachment_kind, attachment_name, created_at, deleted_at')
         .in('group_id', groupIds).order('created_at', { ascending: false }).limit(800);
       groupMsgs = data || [];
     }
@@ -415,7 +416,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     let msgs;
     if (current.type === 'dm') {
       const { data, error } = await supabase.from('direct_messages')
-        .select('id, sender_id, recipient_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, read_at')
+        .select('id, sender_id, recipient_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, read_at, edited_at, deleted_at')
         .or(`and(sender_id.eq.${me},recipient_id.eq.${current.id}),and(sender_id.eq.${current.id},recipient_id.eq.${me})`)
         .order('created_at', { ascending: false }).limit(300);
       if (error) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(error.message)}</p>`; return; }
@@ -427,13 +428,21 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       }
     } else {
       const { data, error } = await supabase.from('group_messages')
-        .select('id, sender_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at')
+        .select('id, sender_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, edited_at, deleted_at')
         .eq('group_id', current.id).order('created_at', { ascending: false }).limit(300);
       if (error) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(error.message)}</p>`; return; }
       msgs = (data || []).reverse();
       await loadNames(msgs.map((m) => m.sender_id));
       await supabase.rpc('mark_group_read', { p_group: current.id });
       changed();
+      if (current.amAdmin === undefined) {
+        const { data: mine } = await supabase.from('chat_group_members').select('role').eq('group_id', current.id).eq('user_id', me).maybeSingle();
+        current.amAdmin = mine?.role === 'admin';
+      }
+    }
+    if (current.superAdmin === undefined) {
+      const { data: sa } = await supabase.rpc('is_super_admin');
+      current.superAdmin = sa === true;
     }
     await signedUrls(msgs.map((m) => m.attachment_path));
     if (!msgs.length) { box.innerHTML = `<p class="text-center text-sm text-slate-500 py-8">${esc(t('chat.sayHello'))}</p>`; return; }
@@ -448,15 +457,63 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       if (m.attachment_kind === 'image' && url) att = `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="" class="rounded-lg max-h-64 max-w-full mb-1" loading="lazy" /></a>`;
       else if (m.attachment_kind === 'audio' && url) att = `<audio controls preload="none" src="${esc(url)}" class="max-w-[240px] mb-1"></audio>`;
       else if (m.attachment_path) att = `<a href="${esc(url || '#')}" target="_blank" rel="noopener" class="flex items-center gap-2 px-2 py-1.5 rounded-lg ${mine ? 'bg-indigo-500' : 'bg-slate-100'} mb-1"><span>📎</span><span class="text-sm underline break-all">${esc(m.attachment_name || t('chat.file'))}</span></a>`;
-      return `${sep}<div class="flex ${mine ? 'justify-end' : 'justify-start'} mb-1.5" data-msg="${m.id}">
-        <div class="max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white text-slate-800 rounded-bl-md'}">
+      const canDelete = !m.deleted_at && (mine || current.superAdmin || (current.type === 'group' && current.amAdmin));
+      const canEdit = !m.deleted_at && mine;
+      const actions = (canEdit || canDelete) ? `<div class="flex flex-col gap-0.5 self-center opacity-50 group-hover:opacity-100">
+          ${canEdit ? `<button type="button" data-msg-edit title="${esc(t('chat.edit'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">✏️</button>` : ''}
+          ${canDelete ? `<button type="button" data-msg-del title="${esc(t('chat.delete'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">🗑</button>` : ''}
+        </div>` : '';
+      const content = m.deleted_at
+        ? `<p class="text-sm italic ${mine ? 'text-indigo-100' : 'text-slate-400'}">🚫 ${esc(t('chat.deletedMessage'))}</p>`
+        : `${att}${m.body ? `<p class="text-sm whitespace-pre-wrap break-words">${esc(m.body)}</p>` : ''}`;
+      return `${sep}<div class="group flex items-end gap-1 ${mine ? 'justify-end' : 'justify-start'} mb-1.5" data-msg="${m.id}">
+        ${mine ? actions : ''}
+        <div data-bubble class="max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white text-slate-800 rounded-bl-md'}">
           ${current.type === 'group' && !mine ? `<p class="text-[11px] font-semibold text-emerald-700">${esc(names.get(m.sender_id) || '—')}</p>` : ''}
-          ${att}
-          ${m.body ? `<p class="text-sm whitespace-pre-wrap break-words">${esc(m.body)}</p>` : ''}
-          <p class="text-[10px] ${mine ? 'text-indigo-200' : 'text-slate-400'} text-right mt-0.5">${esc(timeShort(m.created_at))}${mine && current.type === 'dm' ? (m.read_at ? ' ✓✓' : ' ✓') : ''}</p>
-        </div></div>`;
+          ${content}
+          <p class="text-[10px] ${mine ? 'text-indigo-200' : 'text-slate-400'} text-right mt-0.5">${m.edited_at && !m.deleted_at ? `${esc(t('chat.edited'))} · ` : ''}${esc(timeShort(m.created_at))}${mine && current.type === 'dm' && !m.deleted_at ? (m.read_at ? ' ✓✓' : ' ✓') : ''}</p>
+        </div>
+        ${mine ? '' : actions}</div>`;
     }).join('');
+    wireMessageActions(box, msgs);
     box.scrollTop = box.scrollHeight;
+  }
+
+  // Edit your own message / delete a message for everyone (sql/184).
+  function wireMessageActions(box, msgs) {
+    const kind = current.type === 'group' ? 'group' : 'dm';
+    box.querySelectorAll('[data-msg]').forEach((row) => {
+      const m = msgs.find((x) => String(x.id) === row.dataset.msg);
+      if (!m) return;
+      row.querySelector('[data-msg-del]')?.addEventListener('click', async () => {
+        if (!(await confirmDialog({ message: t('chat.confirmDeleteMessage'), danger: true }))) return;
+        const { data: path, error } = await supabase.rpc('delete_chat_message', { p_kind: kind, p_id: m.id });
+        if (error) { window.alert(error.message); return; }
+        if (path) supabase.storage.from(BUCKET).remove([path]).catch(() => {});
+        changed();
+        loadMessages();
+      });
+      row.querySelector('[data-msg-edit]')?.addEventListener('click', () => {
+        const bubble = row.querySelector('[data-bubble]');
+        bubble.innerHTML = `
+          <textarea rows="3" maxlength="4000" class="w-64 max-w-full rounded-lg px-2 py-1 text-sm text-slate-800">${esc(m.body || '')}</textarea>
+          <div class="flex gap-2 justify-end mt-1">
+            <button type="button" data-cancel class="text-xs text-indigo-100">${esc(t('chat.cancel'))}</button>
+            <button type="button" data-save class="px-2 py-0.5 rounded bg-white text-indigo-700 text-xs font-semibold">${esc(t('chat.save'))}</button>
+          </div>`;
+        const ta = bubble.querySelector('textarea');
+        ta.focus();
+        bubble.querySelector('[data-cancel]').addEventListener('click', () => loadMessages());
+        bubble.querySelector('[data-save]').addEventListener('click', async () => {
+          const text = ta.value.trim();
+          if (!text && !m.attachment_path) return;
+          const { error } = await supabase.rpc('edit_chat_message', { p_kind: kind, p_id: m.id, p_body: text });
+          if (error) { window.alert(error.message); return; }
+          changed();
+          loadMessages();
+        });
+      });
+    });
   }
 
   function renderComposer() {
@@ -728,6 +785,16 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
           const tick = panel.querySelector(`[data-msg="${p.new.id}"] p:last-child`);
           if (tick && !tick.textContent.includes('✓✓')) tick.textContent = tick.textContent.replace(/ ✓$/, ' ✓✓');
         }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'direct_messages', filter: `recipient_id=eq.${me}` }, (p) => {
+        if (!p.new.edited_at && !p.new.deleted_at) return; // just "read" ticks
+        if (current?.type === 'dm' && p.new.sender_id === current.id && !panel.querySelector('[data-msgs] textarea')) loadMessages();
+        else if (!current && tab === 'chats') showList('chats');
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_messages' }, (p) => {
+        if (p.new.sender_id === me && !p.new.deleted_at) return;
+        if (current?.type === 'group' && p.new.group_id === current.id && panel.querySelector('[data-msgs]') && !panel.querySelector('[data-msgs] textarea')) loadMessages();
+        else if (!current && tab === 'chats') showList('chats');
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (p) => {
         if (p.new.sender_id === me) return;
