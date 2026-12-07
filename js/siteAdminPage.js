@@ -38,6 +38,9 @@ import { confirmDialog } from './components/confirmDialog.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { getEffectiveSupabase } from './departments.js';
 import { extractFunctionErrorMessage } from './utils/edgeFunctionError.js';
+import { isBusinessOwner, renderBusinessInbox } from './components/businessInbox.js';
+
+let businessInbox = null;
 
 const SUGGESTION_STATUSES = ['new', 'planned', 'done', 'declined'];
 const REQUEST_STATUSES = ['new', 'answered', 'closed'];
@@ -82,6 +85,7 @@ export async function renderSiteAdminTab() {
     <div data-el="saas-connect" class="flex items-center gap-2 mb-4 text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"></div>
 
     <div class="flex gap-2 mb-4 border-b border-slate-200 flex-wrap">
+      <button type="button" data-tab="business" class="hidden px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700">💼 ${t('siteAdmin.tabBusiness')}</button>
       <button type="button" data-tab="inquiries" class="px-3 py-2 text-sm font-medium border-b-2 border-indigo-600 text-indigo-600">${t('siteAdmin.tabInquiries')}</button>
       <button type="button" data-tab="suggestions" class="px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700">${t('siteAdmin.tabSuggestions')}</button>
       <button type="button" data-tab="requests" class="px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700">${t('siteAdmin.tabRequests')}</button>
@@ -90,6 +94,7 @@ export async function renderSiteAdminTab() {
       <button type="button" data-tab="manage" class="px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700">${t('siteAdmin.tabManage')}</button>
     </div>
 
+    <div data-panel="business" class="hidden"></div>
     <div data-panel="inquiries"></div>
     <div data-panel="suggestions" class="hidden"></div>
     <div data-panel="requests" class="hidden"></div>
@@ -101,6 +106,7 @@ export async function renderSiteAdminTab() {
   const saasConnectEl = container.querySelector('[data-el="saas-connect"]');
   const tabBtns = container.querySelectorAll('[data-tab]');
   const panels = {
+    business: container.querySelector('[data-panel="business"]'),
     inquiries: container.querySelector('[data-panel="inquiries"]'),
     suggestions: container.querySelector('[data-panel="suggestions"]'),
     requests: container.querySelector('[data-panel="requests"]'),
@@ -108,9 +114,16 @@ export async function renderSiteAdminTab() {
     sandbox: container.querySelector('[data-panel="sandbox"]'),
     manage: container.querySelector('[data-panel="manage"]'),
   };
-  const loaded = { inquiries: false, suggestions: false, requests: false, churches: false, sandbox: false, manage: false };
+  const loaded = { business: false, inquiries: false, suggestions: false, requests: false, churches: false, sandbox: false, manage: false };
 
   tabBtns.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+  // Aliviatech (sql/181): the owner's business page inbox, shown first.
+  isBusinessOwner(supabase).then((owner) => {
+    if (!owner) return;
+    container.querySelector('[data-tab="business"]').classList.remove('hidden');
+    switchTab('business');
+  });
 
   function switchTab(tab) {
     tabBtns.forEach((btn) => {
@@ -121,6 +134,11 @@ export async function renderSiteAdminTab() {
       btn.classList.toggle('text-slate-500', !active);
     });
     Object.entries(panels).forEach(([key, el]) => el.classList.toggle('hidden', key !== tab));
+    if (tab === 'business' && !loaded.business) {
+      loaded.business = true;
+      businessInbox?.destroy();
+      businessInbox = renderBusinessInbox(panels.business, { supabase });
+    }
     if (tab === 'inquiries' && !loaded.inquiries) loadInquiries();
     if (tab === 'suggestions' && !loaded.suggestions) loadSuggestions();
     if (tab === 'requests' && !loaded.requests) loadRequests();

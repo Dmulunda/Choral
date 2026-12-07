@@ -155,6 +155,7 @@ export async function initNotificationAlerts({ supabase, userId, onNew, onOpen, 
       if (mutedTypes.has(row.type)) return;
       // "We're live" (sql/173): tapping goes to the Live page.
       const openFor = row.type === 'live_started' ? () => { location.href = 'live.html'; }
+        : row.type === 'business_message' ? () => { location.href = './?open=site-admin'; }
         : row.type === 'message_request' ? () => onOpenChat?.('requests')
         : (row.type === 'meeting_invite' || row.type === 'meeting_starting') ? () => onOpenChat?.('meetings') : onOpen;
       showPopup(row, openFor);

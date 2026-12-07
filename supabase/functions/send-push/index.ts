@@ -189,6 +189,7 @@ Deno.serve(async (req) => {
       // otherwise the Notifications list.
       const openUrl = notification.type === 'live_started' ? './live.html'
         : notification.type === 'message_request' ? './?chat=requests'
+        : notification.type === 'business_message' ? './?open=site-admin'
         : (notification.type === 'meeting_invite' || notification.type === 'meeting_starting') ? './?chat=meetings'
         : './?notifications=1';
       const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, openUrl);
