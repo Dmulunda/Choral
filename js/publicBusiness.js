@@ -44,7 +44,7 @@ const TXT = {
     chatName: 'Votre nom', chatContact: 'Courriel ou téléphone (pour vous répondre si vous partez)',
     chatFirst: 'Votre message…', chatStart: 'Commencer la discussion', chatPlaceholder: 'Écrivez un message…',
     chatSend: 'Envoyer', chatYou: 'Vous', chatWaiting: 'Message envoyé. Nous répondrons ici dès que possible.',
-    chatClose: 'Fermer', chatNew: 'Nouvelle discussion', chatOpen: 'Clavarder',
+    chatClose: 'Fermer', chatNew: 'Nouvelle discussion', chatOpen: 'Clavarder', edited: 'modifié',
     footer: 'Tous droits réservés.', hostedBy: 'Page hébergée par',
   },
   en: {
@@ -72,7 +72,7 @@ const TXT = {
     chatName: 'Your name', chatContact: 'Email or phone (so we can reply if you leave)',
     chatFirst: 'Your message…', chatStart: 'Start chatting', chatPlaceholder: 'Type a message…',
     chatSend: 'Send', chatYou: 'You', chatWaiting: 'Message sent. We will reply here as soon as possible.',
-    chatClose: 'Close', chatNew: 'New conversation', chatOpen: 'Chat',
+    chatClose: 'Close', chatNew: 'New conversation', chatOpen: 'Chat', edited: 'edited',
     footer: 'All rights reserved.', hostedBy: 'Page hosted by',
   },
 };
@@ -253,6 +253,7 @@ let chatToken = storage(true, TOKEN_KEY);
 let lastId = Number(storage(true, LAST_KEY) || 0);
 let messages = [];
 let pollTimer = null;
+let knownChangedAt = null; // last edit/deletion on the owner's side
 
 function panel() { return document.querySelector('[data-chat-panel]'); }
 
@@ -355,6 +356,7 @@ function resetChat() {
   chatToken = null;
   lastId = 0;
   messages = [];
+  knownChangedAt = null;
   storage(false, TOKEN_KEY, null);
   storage(false, LAST_KEY, null);
   if (chatOpen) showStartForm();
@@ -368,7 +370,7 @@ function drawMessages() {
     <div class="flex ${m.from_owner ? 'justify-start' : 'justify-end'}">
       <div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm break-words ${m.from_owner ? 'bg-white border border-slate-200 text-slate-800 rounded-bl-md' : 'bg-cyan-600 text-white rounded-br-md'}">
         ${m.from_owner ? `<p class="text-[11px] font-semibold text-cyan-700 mb-0.5">${BIZ.name}</p>` : ''}<p class="whitespace-pre-wrap">${esc(m.body)}</p>
-        <p class="text-[10px] mt-1 ${m.from_owner ? 'text-slate-400' : 'text-cyan-100'} text-right">${fmt(m.created_at)}</p>
+        <p class="text-[10px] mt-1 ${m.from_owner ? 'text-slate-400' : 'text-cyan-100'} text-right">${m.edited_at ? `${esc(tx('edited'))} · ` : ''}${fmt(m.created_at)}</p>
       </div>
     </div>`).join('')
     + (messages.length && !messages.some((m) => m.from_owner) ? `<p class="text-center text-xs text-slate-400 pt-1">${esc(tx('chatWaiting'))}</p>` : '');
@@ -377,13 +379,26 @@ function drawMessages() {
 
 async function poll() {
   if (!chatToken) return;
-  // Full history once (the page may have been reloaded), then only new ones.
+  // Only new messages, unless the owner edited or deleted something
+  // (changed_at moved): then the whole conversation is reloaded.
   const after = messages.length ? messages[messages.length - 1].id : 0;
-  const { data, error } = await supabase.rpc('get_business_chat', { p_token: chatToken, p_after_id: after });
+  const { data, error } = await supabase.rpc('get_business_chat_state', { p_token: chatToken, p_after_id: after });
   if (error || !data) return;
-  if (!data.length) return;
-  messages.push(...data);
-  const newestOwner = data.filter((m) => m.from_owner).pop();
+  if (!data.found) { resetChat(); return; } // conversation deleted by the owner
+  let incoming = data.messages || [];
+  if ((data.changed_at || null) !== knownChangedAt) {
+    const firstLoad = knownChangedAt === null && !messages.length;
+    knownChangedAt = data.changed_at || null;
+    if (!firstLoad && after) {
+      const full = await supabase.rpc('get_business_chat_state', { p_token: chatToken, p_after_id: 0 });
+      messages = full.data?.messages || [];
+      drawMessages();
+      return;
+    }
+  }
+  if (!incoming.length) return;
+  messages.push(...incoming);
+  const newestOwner = incoming.filter((m) => m.from_owner).pop();
   if (newestOwner && newestOwner.id > lastId) {
     lastId = newestOwner.id;
     storage(false, LAST_KEY, String(lastId));

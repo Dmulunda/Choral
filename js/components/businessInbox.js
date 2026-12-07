@@ -124,8 +124,18 @@ export function renderBusinessInbox(el, { supabase }) {
             ${!chat?.email && !chat?.phone ? t('biz.noContactLeft') : ''}
           </p>
         </div>
-        <button type="button" data-del-chat class="text-xs text-rose-600">${t('biz.delete')}</button>
+        <button type="button" data-edit-details class="text-xs text-indigo-700">✏️ ${t('biz.editDetails')}</button>
+        <button type="button" data-del-chat class="text-xs text-rose-600">🗑 ${t('biz.deleteChat')}</button>
       </div>
+      <form data-details class="hidden px-4 py-3 border-b border-slate-200 bg-slate-50 grid sm:grid-cols-3 gap-2">
+        <input name="name" maxlength="120" required value="${esc(chat?.name || '')}" placeholder="${t('biz.name')}" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+        <input name="email" maxlength="200" value="${esc(chat?.email || '')}" placeholder="${t('biz.email')}" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+        <input name="phone" maxlength="40" value="${esc(chat?.phone || '')}" placeholder="${t('biz.phone')}" class="border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+        <div class="sm:col-span-3 flex gap-2">
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">${t('biz.save')}</button>
+          <button type="button" data-details-cancel class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs">${t('biz.cancel')}</button>
+        </div>
+      </form>
       <div data-msgs class="flex-1 overflow-y-auto p-3 space-y-2 bg-slate-50"></div>
       <form data-reply class="border-t border-slate-200 p-3 flex items-end gap-2">
         <textarea rows="2" maxlength="2000" placeholder="${t('biz.replyPh')}" class="flex-1 resize-none border border-slate-300 rounded-xl px-3 py-2 text-sm"></textarea>
@@ -146,6 +156,21 @@ export function renderBusinessInbox(el, { supabase }) {
       ta.value = '';
       await drawThreadMessages();
     });
+    const detailsForm = thread.querySelector('[data-details]');
+    thread.querySelector('[data-edit-details]').addEventListener('click', () => detailsForm.classList.toggle('hidden'));
+    thread.querySelector('[data-details-cancel]').addEventListener('click', () => detailsForm.classList.add('hidden'));
+    detailsForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(detailsForm);
+      const name = String(fd.get('name') || '').trim();
+      if (!name) return;
+      const { error } = await supabase.from('business_chats').update({
+        name, email: String(fd.get('email') || '').trim() || null, phone: String(fd.get('phone') || '').trim() || null,
+      }).eq('id', chatId);
+      if (error) { window.alert(error.message); return; }
+      await loadChats();
+      openThread(chatId);
+    });
     thread.querySelector('[data-del-chat]').addEventListener('click', async () => {
       if (!(await confirmDialog({ message: t('biz.confirmDeleteChat', { name: chat?.name || '' }), danger: true }))) return;
       await supabase.from('business_chats').delete().eq('id', chatId);
@@ -164,13 +189,44 @@ export function renderBusinessInbox(el, { supabase }) {
     const box = el.querySelector('[data-msgs]');
     if (!box) return;
     const { data } = await supabase.from('business_chat_messages')
-      .select('id, from_owner, body, created_at').eq('chat_id', currentChatId).order('id').limit(500);
-    box.innerHTML = (data || []).map((m) => `
-      <div class="flex ${m.from_owner ? 'justify-end' : 'justify-start'}">
-        <div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm break-words ${m.from_owner ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white border border-slate-200 rounded-bl-md'}">
-          <p class="whitespace-pre-wrap">${esc(m.body)}</p><p class="text-[10px] mt-1 ${m.from_owner ? 'text-indigo-100' : 'text-slate-400'} text-right">${fmt(m.created_at)}</p>
+      .select('id, from_owner, body, created_at, edited_at').eq('chat_id', currentChatId).order('id').limit(500);
+    const rows = data || [];
+    box.innerHTML = rows.map((m) => `
+      <div class="group flex items-end gap-1 ${m.from_owner ? 'justify-end' : 'justify-start'}" data-msg="${m.id}">
+        ${m.from_owner ? msgActions(m) : ''}
+        <div data-bubble class="max-w-[78%] rounded-2xl px-3 py-2 text-sm break-words ${m.from_owner ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white border border-slate-200 rounded-bl-md'}">
+          <p class="whitespace-pre-wrap">${esc(m.body)}</p><p class="text-[10px] mt-1 ${m.from_owner ? 'text-indigo-100' : 'text-slate-400'} text-right">${m.edited_at ? `${t('biz.edited')} · ` : ''}${fmt(m.created_at)}</p>
         </div>
+        ${m.from_owner ? '' : msgActions(m)}
       </div>`).join('');
+    box.querySelectorAll('[data-msg]').forEach((row) => {
+      const m = rows.find((r) => String(r.id) === row.dataset.msg);
+      row.querySelector('[data-msg-del]')?.addEventListener('click', async () => {
+        if (!(await confirmDialog({ message: t('biz.confirmDeleteMessage'), danger: true }))) return;
+        const { error } = await supabase.rpc('delete_business_chat_message', { p_message_id: m.id });
+        if (error) { window.alert(error.message); return; }
+        drawThreadMessages();
+      });
+      row.querySelector('[data-msg-edit]')?.addEventListener('click', () => {
+        const bubble = row.querySelector('[data-bubble]');
+        bubble.innerHTML = `
+          <textarea rows="3" maxlength="2000" class="w-64 max-w-full rounded-lg px-2 py-1 text-sm text-slate-800">${esc(m.body)}</textarea>
+          <div class="flex gap-2 justify-end mt-1">
+            <button type="button" data-cancel class="text-xs text-indigo-100">${t('biz.cancel')}</button>
+            <button type="button" data-save class="px-2 py-0.5 rounded bg-white text-indigo-700 text-xs font-semibold">${t('biz.save')}</button>
+          </div>`;
+        const ta = bubble.querySelector('textarea');
+        ta.focus();
+        bubble.querySelector('[data-cancel]').addEventListener('click', () => drawThreadMessages());
+        bubble.querySelector('[data-save]').addEventListener('click', async () => {
+          const text = ta.value.trim();
+          if (!text) return;
+          const { error } = await supabase.rpc('edit_business_chat_message', { p_message_id: m.id, p_body: text });
+          if (error) { window.alert(error.message); return; }
+          drawThreadMessages();
+        });
+      });
+    });
     box.scrollTop = box.scrollHeight;
   }
 
@@ -251,6 +307,14 @@ export function renderBusinessInbox(el, { supabase }) {
   return {
     destroy() { if (channel) supabase.removeChannel(channel); channel = null; },
   };
+}
+
+// Small buttons next to a message: edit (own replies only) and delete.
+function msgActions(m) {
+  return `<div class="flex flex-col gap-0.5 opacity-60 group-hover:opacity-100">
+    ${m.from_owner ? `<button type="button" data-msg-edit title="${t('biz.edit')}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">✏️</button>` : ''}
+    <button type="button" data-msg-del title="${t('biz.delete')}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">🗑</button>
+  </div>`;
 }
 
 function esc(s) {
