@@ -35,7 +35,7 @@ const TXT = {
     name: 'Nom complet', email: 'Courriel', phone: 'Téléphone', message: 'Votre besoin (facultatif)',
     messagePh: 'ex. : un site web pour mon entreprise, une application, un problème d’ordinateur…',
     send: 'Envoyer', sending: 'Envoi…',
-    sent: 'Merci ! Votre demande a bien été envoyée. Nous vous répondrons très bientôt.',
+    sent: 'Merci ! Votre demande a bien été envoyée. Nous vous répondrons très bientôt, aussi dans le clavardage (bouton 💬).',
     needName: 'Indiquez votre nom.', needContact: 'Indiquez un courriel ou un numéro de téléphone.',
     tooMany: 'Beaucoup de demandes en ce moment. Réessayez dans quelques minutes ou appelez-nous.',
     failed: 'L’envoi n’a pas fonctionné. Réessayez ou écrivez-nous à',
@@ -63,7 +63,7 @@ const TXT = {
     name: 'Full name', email: 'Email', phone: 'Phone', message: 'What do you need? (optional)',
     messagePh: 'e.g. a website for my business, an app, a computer problem…',
     send: 'Send', sending: 'Sending…',
-    sent: 'Thank you! Your request was sent. We will get back to you very soon.',
+    sent: 'Thank you! Your request was sent. We will get back to you very soon, also in the chat (💬 button).',
     needName: 'Please enter your name.', needContact: 'Please enter an email or a phone number.',
     tooMany: 'Many requests right now. Please try again in a few minutes or call us.',
     failed: 'Sending did not work. Please try again or email us at',
@@ -225,13 +225,22 @@ function wireContactForm(form) {
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
     btn.textContent = tx('sending');
-    const { error } = await supabase.rpc('submit_business_contact', {
+    const { data: token, error } = await supabase.rpc('submit_business_contact', {
       p_name: name, p_email: email || null, p_phone: phone || null,
       p_message: String(fd.get('message') || '').trim() || null, p_lang: lang, p_website: String(fd.get('website') || ''),
     });
     btn.disabled = false;
     btn.textContent = tx('send');
     if (error) { msg.textContent = errorText(error); return; }
+    // The request is also a conversation on the owner's side: keep it
+    // here, so a reply shows up in the chat bubble.
+    if (token) {
+      chatToken = token;
+      storage(false, TOKEN_KEY, chatToken);
+      lastId = 0;
+      messages = [];
+      poll();
+    }
     form.reset();
     msg.className = 'text-sm text-emerald-700 font-medium';
     msg.textContent = tx('sent');

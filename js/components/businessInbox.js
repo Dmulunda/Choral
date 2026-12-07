@@ -196,6 +196,7 @@ export function renderBusinessInbox(el, { supabase }) {
           <select data-status class="border border-slate-300 rounded-lg px-2 py-1 text-xs">
             ${['new', 'contacted', 'closed'].map((s) => `<option value="${s}" ${c.status === s ? 'selected' : ''}>${t(`biz.status.${s}`)}</option>`).join('')}
           </select>
+          ${c.chat_id ? `<button type="button" data-open-chat="${c.chat_id}" class="text-xs text-indigo-700 font-medium">💬 ${t('biz.openChat')}</button>` : ''}
           <button type="button" data-del class="text-xs text-rose-600">${t('biz.delete')}</button>
         </div>
       </div>`).join('')}</div>`;
@@ -205,6 +206,13 @@ export function renderBusinessInbox(el, { supabase }) {
         await supabase.from('business_contacts').update({ status: e.target.value }).eq('id', id);
         loadContacts();
         countNewContacts();
+      });
+      card.querySelector('[data-open-chat]')?.addEventListener('click', async (e) => {
+        const chatId = e.currentTarget.dataset.openChat;
+        sub = 'chats';
+        paintSub();
+        await loadChats();
+        if (chats.some((c) => c.id === chatId)) openThread(chatId);
       });
       card.querySelector('[data-del]').addEventListener('click', async () => {
         if (!(await confirmDialog({ message: t('biz.confirmDeleteContact'), danger: true }))) return;
