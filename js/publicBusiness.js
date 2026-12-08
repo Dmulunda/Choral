@@ -12,7 +12,7 @@ import { supabase } from './supabaseClient.js';
 
 const BIZ = {
   name: 'AliviaTech',
-  email: 'info@alivatech.ca',
+  email: 'info@aliviatech.ca',
   phoneDisplay: '613 700-5827',
   phoneTel: '+16137005827',
   church: 'Communauté La Voix de la Puissance Divine',
