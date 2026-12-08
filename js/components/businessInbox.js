@@ -1,5 +1,5 @@
 // Site Admin → Aliviatech: the owner's side of the public business page,
-// which now lives on the Aliviatech website (aliviatech.ca/sites-web.html;
+// which now lives on the Aliviatech website (aliviatech.ca, one page;
 // its form and chat call the same functions, sql/181–183). The old
 // aliviatech.html here only redirects there. Three parts: the page link and
 // its QR code, live chats with visitors (reply here, they see it on the
@@ -8,7 +8,7 @@
 import { t } from '../i18n.js';
 import { confirmDialog } from './confirmDialog.js';
 
-const PAGE_URL = 'https://aliviatech.ca/sites-web.html';
+const PAGE_URL = 'https://aliviatech.ca/';
 
 export async function isBusinessOwner(supabase) {
   const { data } = await supabase.rpc('is_business_owner');
