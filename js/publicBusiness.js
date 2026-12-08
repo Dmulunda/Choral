@@ -1,8 +1,8 @@
-// Aliviatech — public business page (aliviatech.html + css/aliviatech.css),
+// AliviaTech — public business page (aliviatech.html + css/aliviatech.css),
 // opened from a QR code without an account. Bilingual (FR/EN, own
 // dictionary below). Contact form and a live chat with the owner, through
 // the security-definer functions in sql/181–183. The owner answers from
-// Site Admin → Aliviatech (js/components/businessInbox.js).
+// Site Admin → AliviaTech (js/components/businessInbox.js).
 //
 // The chat token lives in this browser's localStorage, so a visitor who
 // comes back on the same phone sees the same conversation. New replies
@@ -11,7 +11,7 @@
 import { supabase } from './supabaseClient.js';
 
 const BIZ = {
-  name: 'Aliviatech',
+  name: 'AliviaTech',
   email: 'info@alivatech.ca',
   phoneDisplay: '613 700-5827',
   phoneTel: '+16137005827',
@@ -21,8 +21,10 @@ const BIZ = {
 const TXT = {
   fr: {
     title: 'Sites web, applications et soutien informatique',
-    h1: 'Votre informatique, réglée par quelqu’un qui vous répond.',
-    lede: 'Sites web, applications et soutien informatique, en français et en anglais. Écrivez-nous ici : la réponse arrive ici aussi, sans appel.',
+    slogan: 'La technologie qui travaille pour vous.',
+    h1: 'Votre entreprise n’est pas encore en ligne ?',
+    lede: 'AliviaTech crée des sites web modernes et faits sur mesure, ainsi que des systèmes informatiques qui simplifient la gestion des entreprises.',
+    ledeChat: 'Une question ? Écrivez-nous ici : la réponse arrive ici aussi, sans appel.',
     ctaChat: 'Écrire maintenant', ctaQuote: 'Demander une soumission',
     online: 'Répond par clavardage', demoNote: 'Exemple de discussion',
     demo: [
@@ -33,9 +35,10 @@ const TXT = {
     ],
     composer: 'Écrivez votre message…',
     servicesTitle: 'Ce que nous faisons',
+    servicesIntro: 'Aujourd’hui, être visible sur le web, c’est essentiel. C’est là qu’intervient AliviaTech, pour les entrepreneurs, les travailleurs autonomes et les petites entreprises.',
     services: [
-      { key: 'web', t: 'Création de sites web', d: 'Sites d’entreprise, d’organisme ou d’église et boutiques en ligne. Rapides, lisibles sur téléphone et faciles à mettre à jour.', tags: ['Site vitrine', 'Boutique en ligne', 'Refonte', 'Hébergement'] },
-      { key: 'app', t: 'Création d’applications', d: 'Applications web et mobiles sur mesure, pensées pour la façon dont vous travaillez.', tags: ['Réservations', 'Gestion de membres', 'Paiements', 'Notifications'] },
+      { key: 'web', t: 'Création de sites web', d: 'Des sites web modernes, rapides et faits sur mesure pour votre entreprise, lisibles sur téléphone et faciles à mettre à jour.', tags: ['Site vitrine', 'Boutique en ligne', 'Refonte', 'Hébergement'] },
+      { key: 'app', t: 'Applications et systèmes de gestion', d: 'Des systèmes informatiques personnalisés qui simplifient votre gestion au quotidien. Moins de paperasse, plus de temps pour ce qui compte vraiment.', tags: ['Rendez-vous', 'Clients et membres', 'Paiements', 'Applications mobiles'] },
       { key: 'desk', t: 'Service d’assistance informatique', d: 'Un problème d’ordinateur, de courriel ou de réseau ? On s’en occupe, à distance ou sur place.', tags: ['Dépannage', 'Courriels et comptes', 'Wi-Fi et réseau', 'Sécurité'] },
     ],
     talk: 'Discuter de ce service', prefill: 'Bonjour, j’aimerais parler de : ',
@@ -56,7 +59,7 @@ const TXT = {
     needName: 'Indiquez votre nom.', needContact: 'Indiquez un courriel ou un numéro de téléphone.',
     tooMany: 'Beaucoup de demandes en ce moment. Réessayez dans quelques minutes ou appelez-nous.',
     failed: 'L’envoi n’a pas fonctionné. Réessayez ou écrivez-nous à',
-    chatTitle: 'Aliviatech', chatIntro: 'Écrivez-nous ici. Nous répondons dans cette fenêtre, sans appel.',
+    chatTitle: 'AliviaTech', chatIntro: 'Écrivez-nous ici. Nous répondons dans cette fenêtre, sans appel.',
     chatName: 'Votre nom', chatContact: 'Courriel ou téléphone (si vous devez partir)',
     chatFirst: 'Votre message…', chatStart: 'Envoyer', chatPlaceholder: 'Écrivez un message…',
     chatSend: 'Envoyer', chatWaiting: 'Message envoyé. Nous répondrons ici dès que possible.',
@@ -65,8 +68,10 @@ const TXT = {
   },
   en: {
     title: 'Websites, apps and IT support',
-    h1: 'Your tech, handled by someone who answers.',
-    lede: 'Websites, apps and IT support, in English and French. Write to us here: the answer comes back here too, no phone call needed.',
+    slogan: 'Technology that works for you.',
+    h1: 'Your business isn’t online yet?',
+    lede: 'AliviaTech builds modern, made-to-measure websites, and computer systems that make running a business simpler.',
+    ledeChat: 'A question? Write to us here: the answer comes back here too, no phone call needed.',
     ctaChat: 'Write now', ctaQuote: 'Request a quote',
     online: 'Answers by chat', demoNote: 'Sample conversation',
     demo: [
@@ -77,9 +82,10 @@ const TXT = {
     ],
     composer: 'Type your message…',
     servicesTitle: 'What we do',
+    servicesIntro: 'Being visible online is essential today. That’s where AliviaTech comes in, for entrepreneurs, self-employed workers and small businesses.',
     services: [
-      { key: 'web', t: 'Website creation', d: 'Sites for businesses, organizations and churches, and online stores. Fast, easy to read on phones and easy to update.', tags: ['Business site', 'Online store', 'Redesign', 'Hosting'] },
-      { key: 'app', t: 'App creation', d: 'Custom web and mobile apps, built around the way you work.', tags: ['Bookings', 'Member management', 'Payments', 'Notifications'] },
+      { key: 'web', t: 'Website creation', d: 'Modern, fast, made-to-measure websites for your business, easy to read on phones and easy to update.', tags: ['Business site', 'Online store', 'Redesign', 'Hosting'] },
+      { key: 'app', t: 'Apps and management systems', d: 'Custom computer systems that make day-to-day management simpler. Less paperwork, more time for what really matters.', tags: ['Appointments', 'Clients and members', 'Payments', 'Mobile apps'] },
       { key: 'desk', t: 'IT service desk', d: 'A computer, email or network problem? We take care of it, remotely or on site.', tags: ['Troubleshooting', 'Email and accounts', 'Wi-Fi and network', 'Security'] },
     ],
     talk: 'Talk about this service', prefill: 'Hello, I’d like to talk about: ',
@@ -100,7 +106,7 @@ const TXT = {
     needName: 'Please enter your name.', needContact: 'Please enter an email or a phone number.',
     tooMany: 'Many requests right now. Please try again in a few minutes or call us.',
     failed: 'Sending did not work. Please try again or email us at',
-    chatTitle: 'Aliviatech', chatIntro: 'Write to us here. We answer in this window, no call needed.',
+    chatTitle: 'AliviaTech', chatIntro: 'Write to us here. We answer in this window, no call needed.',
     chatName: 'Your name', chatContact: 'Email or phone (in case you need to leave)',
     chatFirst: 'Your message…', chatStart: 'Send', chatPlaceholder: 'Type a message…',
     chatSend: 'Send', chatWaiting: 'Message sent. We will reply here as soon as possible.',
@@ -143,12 +149,12 @@ function render() {
   demoTimers.forEach(clearTimeout);
   demoTimers = [];
   document.documentElement.lang = lang;
-  document.title = `Aliviatech — ${tx('title')}`;
+  document.title = `AliviaTech — ${tx('title')}`;
   const root = document.querySelector('#biz-root');
   root.innerHTML = `
     <div class="av-wrap">
       <header class="av-top">
-        <a class="av-brand" href="#top" aria-label="Aliviatech">${MARK}<span class="av-word">aliviatech</span></a>
+        <a class="av-brand" href="#top" aria-label="AliviaTech">${MARK}<span class="av-brand-text"><span class="av-word">AliviaTech</span><span class="av-slogan">${esc(tx('slogan'))}</span></span></a>
         <div class="av-lang" role="group" aria-label="Langue / Language">
           <button type="button" data-lang="fr" aria-pressed="${lang === 'fr'}">FR</button>
           <button type="button" data-lang="en" aria-pressed="${lang === 'en'}">EN</button>
@@ -159,6 +165,7 @@ function render() {
         <div>
           <h1 class="av-h1">${esc(tx('h1'))}</h1>
           <p class="av-lede">${esc(tx('lede'))}</p>
+          <p class="av-lede av-lede--small">${esc(tx('ledeChat'))}</p>
           <div class="av-ctas">
             <button type="button" class="av-btn av-btn--go" data-open-chat>${ICONS.chat}${esc(tx('ctaChat'))}</button>
             <a class="av-btn" href="#contact">${esc(tx('ctaQuote'))}</a>
@@ -171,7 +178,7 @@ function render() {
         <div class="av-phone" aria-label="${esc(tx('demoNote'))}">
           <div class="av-phone-head">
             ${MARK}
-            <div><div class="av-phone-name">Aliviatech</div><div class="av-phone-status">${esc(tx('online'))}</div></div>
+            <div><div class="av-phone-name">AliviaTech</div><div class="av-phone-status">${esc(tx('online'))}</div></div>
           </div>
           <div class="av-demo" data-demo><p class="av-demo-note">${esc(tx('demoNote'))}</p></div>
           <button type="button" class="av-composer" data-open-chat><span>${esc(tx('composer'))}</span><span>${ICONS.send}</span></button>
@@ -182,6 +189,7 @@ function render() {
     <main class="av-band">
       <section class="av-wrap av-services" aria-labelledby="svc-h">
         <h2 class="av-h2" id="svc-h">${esc(tx('servicesTitle'))}</h2>
+        <p class="av-intro">${esc(tx('servicesIntro'))}</p>
         <ul class="av-svc-list">
           ${tx('services').map((s) => `
             <li class="av-svc">
@@ -235,7 +243,7 @@ function render() {
 
     <footer class="av-foot">
       <div class="av-wrap">
-        <span>© ${new Date().getFullYear()} Aliviatech. ${esc(tx('rights'))}</span>
+        <span>© ${new Date().getFullYear()} AliviaTech${lang === 'fr' ? ' :' : ':'} ${esc(tx('slogan').replace(/^./, (c) => c.toLowerCase()))} ${esc(tx('rights'))}</span>
         <span>${esc(tx('hostedBy'))} ${esc(BIZ.church)}</span>
       </div>
     </footer>
@@ -444,7 +452,7 @@ function drawMessages() {
   const fmt = (iso) => new Date(iso).toLocaleTimeString(lang === 'fr' ? 'fr-CA' : 'en-CA', { hour: '2-digit', minute: '2-digit' });
   body.innerHTML = messages.map((m) => `
     <div class="av-bub ${m.from_owner ? 'av-bub--us' : 'av-bub--them'}">
-      ${m.from_owner ? '<span class="av-bub-name">Aliviatech</span>' : ''}<p>${esc(m.body)}</p>
+      ${m.from_owner ? '<span class="av-bub-name">AliviaTech</span>' : ''}<p>${esc(m.body)}</p>
       <span class="av-bub-time">${m.edited_at ? `${esc(tx('edited'))}, ` : ''}${fmt(m.created_at)}</span>
     </div>`).join('')
     + (messages.length && !messages.some((m) => m.from_owner) ? `<p class="av-chat-wait">${esc(tx('chatWaiting'))}</p>` : '');

@@ -40,7 +40,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .av-top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
 .av-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
 .av-mark { width: 38px; height: 38px; flex: none; }
-.av-word { font-family: var(--display); font-weight: 800; font-size: 25px; letter-spacing: -0.02em; }
+.av-word { font-family: var(--display); font-weight: 800; font-size: 25px; letter-spacing: -0.02em; line-height: 1; }
+.av-brand-text { display: flex; flex-direction: column; gap: 3px; }
+.av-slogan { font-size: 13px; color: var(--slate); line-height: 1.1; }
 .av-lang { display: flex; border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px; }
 .av-lang button {
   border: 0; background: none; padding: 5px 12px; border-radius: 999px; cursor: pointer;
@@ -61,6 +63,8 @@ button, input, textarea { font: inherit; color: inherit; }
   max-width: 13ch;
 }
 .av-lede { font-size: 19px; color: var(--slate); max-width: 34em; margin: 22px 0 0; }
+.av-lede--small { font-size: 16px; margin-top: 12px; }
+.av-intro { font-size: 19px; color: var(--slate); max-width: 38em; margin: 14px 0 0; }
 .av-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .av-btn {
   display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 22px;
