@@ -60,11 +60,18 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
   const root = document.createElement('div');
   root.className = 'fixed inset-0 z-50 bg-black/40 flex items-stretch md:items-center justify-center';
   root.innerHTML = `
-    <div class="bg-white w-full md:max-w-3xl md:h-[88vh] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden" style="padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)" data-panel></div>`;
+    <div class="relative bg-white w-full md:max-w-3xl md:h-[88vh] md:rounded-2xl shadow-2xl flex flex-col overflow-hidden" style="padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)" data-panel></div>`;
   const panel = root.querySelector('[data-panel]');
 
   let tab = 'chats';
   let current = null; // { type: 'dm'|'group', id, name }
+  let replyTo = null; // { id, who, snippet } — message being answered
+  let clears = new Map(); // 'dm:<id>' / 'group:<id>' → cleared_at (sql/186)
+  async function loadClears() {
+    const { data } = await supabase.from('chat_clears').select('conv_key, cleared_at').eq('user_id', me);
+    clears = new Map((data || []).map((r) => [r.conv_key, r.cleared_at]));
+  }
+  const visibleAfter = (key, ts) => { const c = clears.get(key); return !c || ts > c; };
   let channel = null;
   let names = new Map(); // profile id -> full_name
   const urlCache = new Map();
@@ -123,7 +130,8 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
   }
 
   async function renderChats(body) {
-    const [{ data: dms }, { data: memberships }] = await Promise.all([
+    await loadClears();
+    const [{ data: dmsAll }, { data: memberships }] = await Promise.all([
       supabase.from('direct_messages')
         .select('id, sender_id, recipient_id, body, attachment_kind, attachment_name, created_at, read_at, deleted_at')
         .or(`sender_id.eq.${me},recipient_id.eq.${me}`)
@@ -131,7 +139,9 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       supabase.from('chat_group_members').select('group_id, last_read_at, muted, group:chat_groups ( id, name )').eq('user_id', me),
     ]);
     const convos = new Map();
-    (dms || []).forEach((m) => {
+    // A conversation you deleted disappears until someone writes again.
+    const dms = (dmsAll || []).filter((m) => visibleAfter(`dm:${m.sender_id === me ? m.recipient_id : m.sender_id}`, m.created_at));
+    dms.forEach((m) => {
       const other = m.sender_id === me ? m.recipient_id : m.sender_id;
       const key = `dm:${other}`;
       if (!convos.has(key)) convos.set(key, { type: 'dm', id: other, last: m, unread: 0 });
@@ -143,7 +153,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       const { data } = await supabase.from('group_messages')
         .select('id, group_id, sender_id, body, attachment_kind, attachment_name, created_at, deleted_at')
         .in('group_id', groupIds).order('created_at', { ascending: false }).limit(800);
-      groupMsgs = data || [];
+      groupMsgs = (data || []).filter((m) => visibleAfter(`group:${m.group_id}`, m.created_at));
     }
     (memberships || []).forEach((g) => {
       const msgs = groupMsgs.filter((m) => m.group_id === g.group_id);
@@ -352,6 +362,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
           <p class="font-semibold text-slate-900 truncate">${esc(title)}</p>
           ${subtitle ? `<p class="text-xs text-slate-500">${esc(subtitle)} · ${esc(t('chat.tapForInfo'))}</p>` : ''}
         </button>
+        <button type="button" data-clear-chat class="text-slate-400 hover:text-rose-600 text-lg leading-none px-2" title="${esc(t('chat.deleteConversation'))}" aria-label="${esc(t('chat.deleteConversation'))}">🗑</button>
         <button type="button" data-close class="text-slate-400 hover:text-slate-600 text-2xl leading-none px-2" aria-label="${esc(t('pushPrompt.close'))}">×</button>
       </div>
       <div data-gate></div>
@@ -359,6 +370,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       <div data-composer></div>`;
     panel.querySelector('[data-back]').addEventListener('click', () => showList('chats'));
     panel.querySelector('[data-close]').addEventListener('click', close);
+    panel.querySelector('[data-clear-chat]').addEventListener('click', () => askClearChat(target));
     if (target.type === 'group') panel.querySelector('[data-info]').addEventListener('click', () => showGroupInfo(target.id));
 
     await loadMessages();
@@ -416,7 +428,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     let msgs;
     if (current.type === 'dm') {
       const { data, error } = await supabase.from('direct_messages')
-        .select('id, sender_id, recipient_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, read_at, edited_at, deleted_at')
+        .select('id, sender_id, recipient_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, read_at, edited_at, deleted_at, reply_to_id')
         .or(`and(sender_id.eq.${me},recipient_id.eq.${current.id}),and(sender_id.eq.${current.id},recipient_id.eq.${me})`)
         .order('created_at', { ascending: false }).limit(300);
       if (error) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(error.message)}</p>`; return; }
@@ -428,7 +440,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       }
     } else {
       const { data, error } = await supabase.from('group_messages')
-        .select('id, sender_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, edited_at, deleted_at')
+        .select('id, sender_id, body, attachment_path, attachment_name, attachment_kind, attachment_size, created_at, edited_at, deleted_at, reply_to_id')
         .eq('group_id', current.id).order('created_at', { ascending: false }).limit(300);
       if (error) { box.innerHTML = `<p class="text-sm text-rose-600">${esc(error.message)}</p>`; return; }
       msgs = (data || []).reverse();
@@ -444,6 +456,10 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       const { data: sa } = await supabase.rpc('is_super_admin');
       current.superAdmin = sa === true;
     }
+    await loadClears();
+    const convKey = `${current.type === 'group' ? 'group' : 'dm'}:${current.id}`;
+    msgs = msgs.filter((m) => visibleAfter(convKey, m.created_at));
+    const byId = new Map(msgs.map((m) => [m.id, m]));
     await signedUrls(msgs.map((m) => m.attachment_path));
     if (!msgs.length) { box.innerHTML = `<p class="text-center text-sm text-slate-500 py-8">${esc(t('chat.sayHello'))}</p>`; return; }
     let lastDay = '';
@@ -459,13 +475,23 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       else if (m.attachment_path) att = `<a href="${esc(url || '#')}" target="_blank" rel="noopener" class="flex items-center gap-2 px-2 py-1.5 rounded-lg ${mine ? 'bg-indigo-500' : 'bg-slate-100'} mb-1"><span>📎</span><span class="text-sm underline break-all">${esc(m.attachment_name || t('chat.file'))}</span></a>`;
       const canDelete = !m.deleted_at && (mine || current.superAdmin || (current.type === 'group' && current.amAdmin));
       const canEdit = !m.deleted_at && mine;
-      const actions = (canEdit || canDelete) ? `<div class="flex flex-col gap-0.5 self-center opacity-50 group-hover:opacity-100">
+      const canReply = !m.deleted_at;
+      const actions = (canEdit || canDelete || canReply) ? `<div class="flex flex-col gap-0.5 self-center opacity-50 group-hover:opacity-100">
+          ${canReply ? `<button type="button" data-msg-reply title="${esc(t('chat.reply'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">↩️</button>` : ''}
           ${canEdit ? `<button type="button" data-msg-edit title="${esc(t('chat.edit'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">✏️</button>` : ''}
           ${canDelete ? `<button type="button" data-msg-del title="${esc(t('chat.delete'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">🗑</button>` : ''}
         </div>` : '';
+      let quote = '';
+      if (m.reply_to_id && !m.deleted_at) {
+        const o = byId.get(m.reply_to_id);
+        const who = o ? (o.sender_id === me ? t('chat.you') : (names.get(o.sender_id) || current.name || '')) : '';
+        const snip = o ? previewOf(o) : t('chat.originalMessage');
+        quote = `<button type="button" data-jump="${esc(m.reply_to_id)}" class="block w-full text-left mb-1 px-2 py-1 rounded-lg border-l-4 ${mine ? 'bg-indigo-500/60 border-indigo-200 text-indigo-50' : 'bg-slate-100 border-emerald-500 text-slate-600'}">
+          ${who ? `<span class="block text-[11px] font-semibold">${esc(who)}</span>` : ''}<span class="block text-xs truncate">${esc(snip)}</span></button>`;
+      }
       const content = m.deleted_at
         ? `<p class="text-sm italic ${mine ? 'text-indigo-100' : 'text-slate-400'}">🚫 ${esc(t('chat.deletedMessage'))}</p>`
-        : `${att}${m.body ? `<p class="text-sm whitespace-pre-wrap break-words">${esc(m.body)}</p>` : ''}`;
+        : `${quote}${att}${m.body ? `<p class="text-sm whitespace-pre-wrap break-words">${esc(m.body)}</p>` : ''}`;
       return `${sep}<div class="group flex items-end gap-1 ${mine ? 'justify-end' : 'justify-start'} mb-1.5" data-msg="${m.id}">
         ${mine ? actions : ''}
         <div data-bubble class="max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white text-slate-800 rounded-bl-md'}">
@@ -479,12 +505,56 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     box.scrollTop = box.scrollHeight;
   }
 
+  // Delete a whole conversation at once (sql/186): hidden for you (a
+  // private chat leaves your list until someone writes again), optionally
+  // also removing your own messages from the other side.
+  function askClearChat(target) {
+    const isGroup = target.type === 'group';
+    const sheet = document.createElement('div');
+    sheet.className = 'absolute inset-0 z-10 bg-black/40 flex items-end sm:items-center justify-center p-3';
+    sheet.innerHTML = `<div class="bg-white rounded-2xl w-full max-w-sm p-4 shadow-xl">
+      <p class="font-semibold text-slate-900">${esc(t('chat.deleteConversationTitle', { name: current?.name || '' }))}</p>
+      <p class="text-sm text-slate-500 mt-1">${esc(t(isGroup ? 'chat.deleteConversationGroupHint' : 'chat.deleteConversationHint'))}</p>
+      <label class="flex items-start gap-2 mt-3 text-sm text-slate-700"><input type="checkbox" data-mine class="mt-0.5" />
+        <span>${esc(t('chat.alsoDeleteMine'))}</span></label>
+      <div class="flex gap-2 mt-4">
+        <button type="button" data-no class="flex-1 py-2 rounded-xl border border-slate-300 text-sm">${esc(t('chat.cancel'))}</button>
+        <button type="button" data-yes class="flex-1 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">${esc(t('chat.deleteConversation'))}</button>
+      </div>
+      <p data-err class="text-xs text-rose-600 mt-2"></p></div>`;
+    panel.appendChild(sheet);
+    sheet.querySelector('[data-no]').addEventListener('click', () => sheet.remove());
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.remove(); });
+    sheet.querySelector('[data-yes]').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      const { data: paths, error } = await supabase.rpc('clear_chat', {
+        p_kind: isGroup ? 'group' : 'dm', p_id: target.id, p_delete_mine: sheet.querySelector('[data-mine]').checked,
+      });
+      if (error) { sheet.querySelector('[data-err]').textContent = error.message; e.target.disabled = false; return; }
+      if (paths?.length) supabase.storage.from(BUCKET).remove(paths).catch(() => {});
+      sheet.remove();
+      changed();
+      showList('chats');
+    });
+  }
+
   // Edit your own message / delete a message for everyone (sql/184).
   function wireMessageActions(box, msgs) {
     const kind = current.type === 'group' ? 'group' : 'dm';
+    box.querySelectorAll('[data-jump]').forEach((q) => q.addEventListener('click', () => {
+      const target = box.querySelector(`[data-msg="${q.dataset.jump}"] [data-bubble]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('ring-4', 'ring-amber-300');
+      setTimeout(() => target.classList.remove('ring-4', 'ring-amber-300'), 1500);
+    }));
     box.querySelectorAll('[data-msg]').forEach((row) => {
       const m = msgs.find((x) => String(x.id) === row.dataset.msg);
       if (!m) return;
+      row.querySelector('[data-msg-reply]')?.addEventListener('click', () => {
+        replyTo = { id: m.id, who: m.sender_id === me ? t('chat.you') : (names.get(m.sender_id) || current.name || ''), snippet: previewOf(m) };
+        showReplyBar();
+      });
       row.querySelector('[data-msg-del]')?.addEventListener('click', async () => {
         if (!(await confirmDialog({ message: t('chat.confirmDeleteMessage'), danger: true }))) return;
         const { data: path, error } = await supabase.rpc('delete_chat_message', { p_kind: kind, p_id: m.id });
@@ -516,11 +586,26 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     });
   }
 
+  // "Replying to …" strip above the message box.
+  function showReplyBar() {
+    const bar = panel.querySelector('[data-reply-bar]');
+    if (!bar) return;
+    if (!replyTo) { bar.innerHTML = ''; return; }
+    bar.innerHTML = `<div class="flex items-center gap-2 px-2 py-1.5 mb-1 rounded-lg bg-indigo-50 border-l-4 border-indigo-500">
+      <span class="flex-1 min-w-0"><span class="block text-[11px] font-semibold text-indigo-700">↩️ ${esc(t('chat.replyingTo', { name: replyTo.who }))}</span>
+      <span class="block text-xs text-slate-600 truncate">${esc(replyTo.snippet)}</span></span>
+      <button type="button" data-reply-cancel class="text-slate-500 px-1 text-lg leading-none" aria-label="${esc(t('chat.cancel'))}">×</button></div>`;
+    bar.querySelector('[data-reply-cancel]').addEventListener('click', () => { replyTo = null; showReplyBar(); });
+    panel.querySelector('[data-text]')?.focus();
+  }
+
   function renderComposer() {
+    replyTo = null;
     const wrap = panel.querySelector('[data-composer]');
     if (!wrap) return;
     wrap.innerHTML = `
       <div class="border-t border-slate-100 p-2 bg-white">
+        <div data-reply-bar></div>
         <div data-attach-preview></div>
         <div data-recording class="hidden items-center gap-3 px-2 py-2">
           <span class="w-3 h-3 rounded-full bg-rose-500 animate-pulse"></span>
@@ -577,8 +662,11 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       const base = current.type === 'dm'
         ? { sender_id: me, recipient_id: current.id }
         : { sender_id: me, group_id: current.id };
+      if (replyTo) base.reply_to_id = replyTo.id;
       const { error } = await supabase.from(table).insert({ ...base, ...row });
       if (error) throw error;
+      replyTo = null;
+      showReplyBar();
     }
 
     let sending = false;
