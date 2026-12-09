@@ -21,6 +21,7 @@ import { markSeen, attachSeenBy } from './seenBy.js';
 import { createMeetingsPanel } from './meetingsPanel.js';
 
 const BUCKET = 'chat-attachments';
+const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']; // same list as sql/187
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_VOICE_MS = 5 * 60 * 1000;
 
@@ -460,6 +461,16 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     const convKey = `${current.type === 'group' ? 'group' : 'dm'}:${current.id}`;
     msgs = msgs.filter((m) => visibleAfter(convKey, m.created_at));
     const byId = new Map(msgs.map((m) => [m.id, m]));
+    // Emoji reactions (sql/187): message id → [{ user_id, emoji }]
+    const reactions = new Map();
+    const liveIds = msgs.filter((m) => !m.deleted_at).map((m) => m.id);
+    if (liveIds.length) {
+      const { data: rx } = await supabase.from('chat_reactions').select('message_id, user_id, emoji')
+        .eq('kind', current.type === 'group' ? 'group' : 'dm').in('message_id', liveIds);
+      (rx || []).forEach((r) => { if (!reactions.has(r.message_id)) reactions.set(r.message_id, []); reactions.get(r.message_id).push(r); });
+      await loadNames((rx || []).map((r) => r.user_id));
+    }
+    current.reactions = reactions;
     await signedUrls(msgs.map((m) => m.attachment_path));
     if (!msgs.length) { box.innerHTML = `<p class="text-center text-sm text-slate-500 py-8">${esc(t('chat.sayHello'))}</p>`; return; }
     let lastDay = '';
@@ -477,6 +488,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       const canEdit = !m.deleted_at && mine;
       const canReply = !m.deleted_at;
       const actions = (canEdit || canDelete || canReply) ? `<div class="flex flex-col gap-0.5 self-center opacity-50 group-hover:opacity-100">
+          ${canReply ? `<button type="button" data-msg-react title="${esc(t('chat.react'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">😊</button>` : ''}
           ${canReply ? `<button type="button" data-msg-reply title="${esc(t('chat.reply'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">↩️</button>` : ''}
           ${canEdit ? `<button type="button" data-msg-edit title="${esc(t('chat.edit'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">✏️</button>` : ''}
           ${canDelete ? `<button type="button" data-msg-del title="${esc(t('chat.delete'))}" class="text-xs leading-none p-1 rounded hover:bg-slate-200">🗑</button>` : ''}
@@ -496,7 +508,11 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
         ${mine ? actions : ''}
         <div data-bubble class="max-w-[80%] rounded-2xl px-3 py-2 shadow-sm ${mine ? 'bg-indigo-600 text-white rounded-br-md' : 'bg-white text-slate-800 rounded-bl-md'}">
           ${current.type === 'group' && !mine ? `<p class="text-[11px] font-semibold text-emerald-700">${esc(names.get(m.sender_id) || '—')}</p>` : ''}
+          <div data-react-picker class="hidden flex gap-1 mb-1.5 p-1 rounded-full ${mine ? 'bg-indigo-500' : 'bg-slate-100'}">
+            ${REACTIONS.map((e) => `<button type="button" data-react="${e}" class="w-8 h-8 rounded-full text-lg leading-none hover:scale-125 transition-transform" aria-label="${e}">${e}</button>`).join('')}
+          </div>
           ${content}
+          ${reactionChips(m, mine)}
           <p class="text-[10px] ${mine ? 'text-indigo-200' : 'text-slate-400'} text-right mt-0.5">${m.edited_at && !m.deleted_at ? `${esc(t('chat.edited'))} · ` : ''}${esc(timeShort(m.created_at))}${mine && current.type === 'dm' && !m.deleted_at ? (m.read_at ? ' ✓✓' : ' ✓') : ''}</p>
         </div>
         ${mine ? '' : actions}</div>`;
@@ -539,6 +555,33 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
   }
 
   // Edit your own message / delete a message for everyone (sql/184).
+  // Reactions under a message: one chip per emoji with its count; yours is
+  // highlighted and tapping it removes it. The tooltip lists who reacted.
+  function reactionChips(m, mine) {
+    const list = current.reactions?.get(m.id) || [];
+    if (!list.length || m.deleted_at) return '';
+    const byEmoji = new Map();
+    list.forEach((r) => { if (!byEmoji.has(r.emoji)) byEmoji.set(r.emoji, []); byEmoji.get(r.emoji).push(r.user_id); });
+    return `<div class="flex flex-wrap gap-1 mt-1">${[...byEmoji.entries()].map(([emoji, users]) => {
+      const minePick = users.includes(me);
+      const who = users.map((u) => (u === me ? t('chat.you') : (names.get(u) || '—'))).join(', ');
+      const cls = minePick
+        ? (mine ? 'bg-white text-indigo-700 border-white' : 'bg-indigo-100 text-indigo-700 border-indigo-300')
+        : (mine ? 'bg-indigo-500 text-white border-indigo-400' : 'bg-slate-100 text-slate-700 border-slate-200');
+      return `<button type="button" data-react-chip="${emoji}" title="${esc(who)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-xs ${cls}">${emoji}${users.length > 1 ? `<span>${users.length}</span>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+
+  async function toggleReaction(m, emoji) {
+    const kind = current.type === 'group' ? 'group' : 'dm';
+    const minePick = (current.reactions?.get(m.id) || []).find((r) => r.user_id === me);
+    const { error } = minePick && minePick.emoji === emoji
+      ? await supabase.from('chat_reactions').delete().eq('kind', kind).eq('message_id', m.id).eq('user_id', me)
+      : await supabase.from('chat_reactions').upsert({ kind, message_id: m.id, user_id: me, emoji }, { onConflict: 'kind,message_id,user_id' });
+    if (error) { window.alert(error.message); return; }
+    loadMessages();
+  }
+
   function wireMessageActions(box, msgs) {
     const kind = current.type === 'group' ? 'group' : 'dm';
     box.querySelectorAll('[data-jump]').forEach((q) => q.addEventListener('click', () => {
@@ -551,6 +594,12 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     box.querySelectorAll('[data-msg]').forEach((row) => {
       const m = msgs.find((x) => String(x.id) === row.dataset.msg);
       if (!m) return;
+      row.querySelector('[data-msg-react]')?.addEventListener('click', () => {
+        box.querySelectorAll('[data-react-picker]').forEach((pk) => { if (!row.contains(pk)) pk.classList.add('hidden'); });
+        row.querySelector('[data-react-picker]')?.classList.toggle('hidden');
+      });
+      row.querySelectorAll('[data-react]').forEach((b) => b.addEventListener('click', () => toggleReaction(m, b.dataset.react)));
+      row.querySelectorAll('[data-react-chip]').forEach((b) => b.addEventListener('click', () => toggleReaction(m, b.dataset.reactChip)));
       row.querySelector('[data-msg-reply]')?.addEventListener('click', () => {
         replyTo = { id: m.id, who: m.sender_id === me ? t('chat.you') : (names.get(m.sender_id) || current.name || ''), snippet: previewOf(m) };
         showReplyBar();
@@ -883,6 +932,11 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
         if (p.new.sender_id === me && !p.new.deleted_at) return;
         if (current?.type === 'group' && p.new.group_id === current.id && panel.querySelector('[data-msgs]') && !panel.querySelector('[data-msgs] textarea')) loadMessages();
         else if (!current && tab === 'chats') showList('chats');
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reactions' }, (p) => {
+        const r = p.new && p.new.message_id ? p.new : p.old;
+        if (!current || !r?.message_id || r.user_id === me) return;
+        if (panel.querySelector(`[data-msg="${r.message_id}"]`) && !panel.querySelector('[data-msgs] textarea')) loadMessages();
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (p) => {
         if (p.new.sender_id === me) return;
