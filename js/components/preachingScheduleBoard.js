@@ -32,7 +32,7 @@ export function renderPreachingSchedule(container, { supabase, departmentId, can
       <div class="bg-white rounded-xl shadow p-4 sm:p-6 mb-6">
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-lg font-semibold">${t('preaching.title')}</h2>
-          <button type="button" data-action="import-pdf" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm">${t('deptCalendar.importPdf')}</button>
+          <button type="button" data-action="import-pdf" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm">${t('preaching.importFile')}</button>
         </div>
         <p class="text-xs text-slate-500 mb-3">${t('preaching.multipleHint')}</p>
         <p data-el="edit-indicator" class="hidden text-sm text-indigo-700 bg-indigo-50 rounded-lg px-3 py-2 mb-3">

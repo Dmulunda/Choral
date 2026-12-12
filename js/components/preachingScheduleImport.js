@@ -42,7 +42,7 @@
 // already treats an outside preacher with no account.
 import { t } from '../i18n.js';
 import { confirmDialog } from './confirmDialog.js';
-import { findBestMatch } from '../utils/nameMatch.js';
+import { findBestMatch, normalizeName, similarityScore } from '../utils/nameMatch.js';
 
 const PDFJS_VERSION = '4.0.379';
 let pdfjsLibPromise = null;
@@ -231,6 +231,142 @@ function parsePdfLineToPreachingRow(line) {
   return { date, rawLine: line, noColumnSplit: true, moderatorText: '', preacherText: '', theme: segments[0] || '' };
 }
 
+
+// ---------------------------------------------------------------------
+// Photos, Word files, and PDFs the line parsers above can't read (e.g. a
+// WhatsApp picture of the monthly "Modérateurs et modératrices" roster):
+// read by AI in supabase/functions/read-schedule-file, which returns
+// dated rows only -- the leader still reviews every row below and
+// nothing is saved until they confirm.
+
+// Titles printed before names on rosters ("Fr. Roland", "Sr Hélène",
+// "Pst Benjamin"). Dropped before matching a name to a member.
+const NAME_TITLES = new Set([
+  'fr', 'frere', 'sr', 'soeur', 'sur', 'pst', 'past', 'pasteur', 'rev', 'reverend',
+  'ev', 'evangeliste', 'dr', 'dcn', 'diacre', 'diaconesse', 'ap', 'apotre', 'prophete',
+  'bro', 'brother', 'sis', 'sister', 'mr', 'mrs', 'ms', 'mme', 'mlle', 'maman', 'papa',
+]);
+
+export function stripTitle(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && NAME_TITLES.has(normalizeName(words[0].replace(/[.]/g, '')).replace(/\s/g, ''))) words.shift();
+  return words.join(' ');
+}
+
+// "Roland" -> the one member whose name contains the word "Roland";
+// several such members -> no automatic pick (the leader chooses).
+// Otherwise the same fuzzy full-name match the PDF import always used.
+export function matchPerson(text, members) {
+  const bare = stripTitle(text);
+  if (!bare) return null;
+  const target = normalizeName(bare);
+  if (!target) return null;
+  const exact = members.filter((m) => normalizeName(m.full_name) === target);
+  if (exact.length === 1) return { id: exact[0].id, score: 100 };
+  const words = target.split(' ');
+  const byWords = members.filter((m) => {
+    const memberWords = normalizeName(m.full_name).split(' ');
+    return words.every((w) => memberWords.includes(w));
+  });
+  if (byWords.length === 1) return { id: byWords[0].id, score: 95 };
+  if (byWords.length > 1) return null;
+  // One name spelled a little differently ("Endy" for "Endi"): the one
+  // member with a name word that close. Shown as "check this" below.
+  if (words.length === 1 && target.length >= 4) {
+    const near = members.filter((m) => normalizeName(m.full_name).split(' ')
+      .some((w) => w.length >= 3 && similarityScore(w, target) >= 75));
+    if (near.length === 1) return { id: near[0].id, score: 75 };
+  }
+  return findBestMatch(bare, members);
+}
+
+// Below this, the preview asks the leader to check the suggested person.
+const CONFIDENT_MATCH = 90;
+
+const AI_IMAGE_MAX_PX = 1800;
+const AI_PDF_MAX_BYTES = 10 * 1024 * 1024;
+const MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
+
+function fileKind(file) {
+  const name = (file.name || '').toLowerCase();
+  if ((file.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif)$/.test(name)) return 'image';
+  if (name.endsWith('.docx')) return 'docx';
+  if (file.type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+  return null;
+}
+
+// Any photo, shrunk to at most 1800 px on its longest side and sent as
+// JPEG: small enough to upload quickly, still sharp enough to read.
+async function imageToJpegBase64(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(t('preachingImport.imageUnreadable')));
+      el.src = url;
+    });
+    const scale = Math.min(1, AI_IMAGE_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+let mammothPromise = null;
+function loadMammoth() {
+  if (window.mammoth) return Promise.resolve(window.mammoth);
+  if (!mammothPromise) {
+    mammothPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = MAMMOTH_URL;
+      script.onload = () => resolve(window.mammoth);
+      script.onerror = () => { mammothPromise = null; reject(new Error(t('preachingImport.wordUnreadable'))); };
+      document.head.appendChild(script);
+    });
+  }
+  return mammothPromise;
+}
+
+async function buildAiPayload(file, kind) {
+  if (kind === 'image') return { file: { kind: 'image', media_type: 'image/jpeg', data: await imageToJpegBase64(file) } };
+  if (kind === 'pdf') {
+    if (file.size > AI_PDF_MAX_BYTES) throw new Error(t('preachingImport.fileTooLarge'));
+    return { file: { kind: 'pdf', media_type: 'application/pdf', data: await fileToBase64(file) } };
+  }
+  const mammoth = await loadMammoth();
+  const { value } = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+  if (!value || !value.trim()) throw new Error(t('preachingImport.wordUnreadable'));
+  return { text: value };
+}
+
+function localToday() {
+  return new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
+}
+
+// The database refuses dates that have passed (reject_past_date_schedule_
+// writes, by the server's UTC date), and one refused row would fail the
+// whole batch -- so past dates are shown greyed out and left out.
+function isPastDate(date) {
+  const utcToday = new Date().toISOString().slice(0, 10);
+  const cutoff = localToday() > utcToday ? localToday() : utcToday;
+  return Boolean(date) && date < cutoff;
+}
+
 export function createPreachingScheduleImportModal({ supabase, departmentId, currentUserId, onImported }) {
   const root = document.createElement('div');
   root.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4';
@@ -248,7 +384,8 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
         <input type="number" data-el="year-input" value="${new Date().getFullYear()}" min="2000" max="2100"
                class="w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-sm mb-2" />
         <p class="text-xs text-slate-500 mb-3">${t('preachingImport.yearHint')}</p>
-        <input type="file" data-el="file-input" accept=".pdf" class="block w-full text-sm mb-2" />
+        <input type="file" data-el="file-input" accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,image/*" class="block w-full text-sm mb-2" />
+        <p data-el="reading" class="hidden text-sm text-indigo-700 mt-2" role="status">${t('preachingImport.reading')}</p>
       </div>
 
       <div data-el="preview-step" class="hidden">
@@ -293,6 +430,12 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
   const summaryEl = root.querySelector('[data-el="summary"]');
   const importBtn = root.querySelector('[data-el="import-btn"]');
   const progressEl = root.querySelector('[data-el="progress"]');
+  const readingEl = root.querySelector('[data-el="reading"]');
+
+  function setReading(on) {
+    readingEl.classList.toggle('hidden', !on);
+    fileInput.disabled = on;
+  }
 
   let members = [];
   let rows = [];
@@ -341,24 +484,54 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
   async function handleFile(e) {
     const file = e.target.files[0];
     if (!file) return;
+    const kind = fileKind(file);
+    if (!kind) {
+      window.alert(t('preachingImport.unsupportedFile'));
+      fileInput.value = '';
+      return;
+    }
     if (members.length === 0) await loadMembers();
 
-    let parsedRows;
+    let parsedRows = [];
     try {
-      const pdfRows = await extractPdfRows(file);
-      const year = Number(yearInput.value) || null;
-      parsedRows = year ? parsePosterRows(pdfRows, year) : [];
+      if (kind === 'pdf') {
+        const pdfRows = await extractPdfRows(file);
+        const year = Number(yearInput.value) || null;
+        parsedRows = year ? parsePosterRows(pdfRows, year) : [];
+        if (parsedRows.length === 0) {
+          // Not a poster-grid PDF (or no year given) -- fall back to the
+          // older one-full-date-per-line format.
+          const lines = pdfRows.map((r) => r.cells.map((c) => c.text).join(' '));
+          parsedRows = lines.map(parsePdfLineToPreachingRow).filter(Boolean);
+        }
+      }
+      // A photo, a Word file, or a PDF neither parser could read: AI.
       if (parsedRows.length === 0) {
-        // Not a poster-grid PDF (or no year given) -- fall back to the
-        // older one-full-date-per-line format.
-        const lines = pdfRows.map((r) => r.cells.map((c) => c.text).join(' '));
-        parsedRows = lines.map(parsePdfLineToPreachingRow).filter(Boolean);
+        setReading(true);
+        const payload = await buildAiPayload(file, kind);
+        const { data, error } = await supabase.functions.invoke('read-schedule-file', {
+          body: { department_id: departmentId, today: localToday(), ...payload },
+        });
+        if (error || !data || data.error) throw new Error(t('preachingImport.aiFailed'));
+        const title = data.title || '';
+        parsedRows = (data.rows || []).map((r) => ({
+          date: r.date,
+          rawLine: [r.date, r.moderator, r.preacher, r.theme].filter(Boolean).join(' — '),
+          moderatorText: r.moderator || '',
+          preacherText: r.preacher || '',
+          // A roster that only names its program (e.g. "Etumbelo") gives
+          // every date that program as its theme, editable below.
+          theme: r.theme || title,
+          bibleVerse: r.bible_verse || '',
+        }));
       }
     } catch (err) {
+      setReading(false);
       window.alert(t('deptCalendarImport.parseFailed', { message: err.message }));
       fileInput.value = '';
       return;
     }
+    setReading(false);
 
     if (parsedRows.length === 0) {
       window.alert(t('deptCalendarImport.pdfNoRows'));
@@ -367,8 +540,8 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
     }
 
     rows = parsedRows.map((row, index) => {
-      const modMatch = row.moderatorText ? findBestMatch(row.moderatorText, members) : null;
-      const preMatch = row.preacherText ? findBestMatch(row.preacherText, members) : null;
+      const modMatch = row.moderatorText ? matchPerson(row.moderatorText, members) : null;
+      const preMatch = row.preacherText ? matchPerson(row.preacherText, members) : null;
       const preacherIsGuest = Boolean(row.preacherText) && !preMatch;
       return {
         index,
@@ -384,7 +557,7 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
         isGuestPreacher: preacherIsGuest,
         guestName: preacherIsGuest ? row.preacherText : '',
         sermonTheme: row.theme,
-        bibleVerse: '',
+        bibleVerse: row.bibleVerse || '',
         isDuplicate: false,
       };
     });
@@ -401,15 +574,19 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
       if (!row.date) warnings.push(t('deptCalendarImport.warnMissingDate'));
       if (row.noColumnSplit) warnings.push(t('preachingImport.warnNoColumnSplit'));
       if (row.moderatorText && !row.moderatorId) warnings.push(t('preachingImport.warnModeratorNoMatch', { name: row.moderatorText }));
+      if (row.moderatorId && row.moderatorScore != null && row.moderatorScore < CONFIDENT_MATCH) warnings.push(t('preachingImport.warnCheckMatch', { name: row.moderatorText }));
+      if (row.preacherId && row.preacherScore != null && row.preacherScore < CONFIDENT_MATCH) warnings.push(t('preachingImport.warnCheckMatch', { name: row.preacherText }));
 
-      const statusHtml = row.isDuplicate
+      const statusHtml = isPastDate(row.date)
+        ? `<span class="text-slate-500 font-medium">${t('preachingImport.statusPast')}</span>`
+        : row.isDuplicate
         ? `<span class="text-slate-500 font-medium">${t('deptCalendarImport.statusDuplicate')}</span>`
         : warnings.length > 0
           ? `<span class="text-amber-600">${escapeHtml(warnings.join('; '))}</span>`
           : `<span class="text-emerald-600">${t('deptCalendarImport.statusOk')}</span>`;
 
       return `
-        <tr data-row-index="${row.index}" class="${row.isDuplicate ? 'bg-slate-100 opacity-60' : ''}" title="${escapeAttr(row.rawLine)}">
+        <tr data-row-index="${row.index}" class="${row.isDuplicate || isPastDate(row.date) ? 'bg-slate-100 opacity-60' : ''}" title="${escapeAttr(row.rawLine)}">
           <td class="px-2 py-1.5"><input type="date" data-field="date" data-row="${row.index}" value="${row.date}" class="w-full border border-slate-200 rounded px-2 py-1" /></td>
           <td class="px-2 py-1.5">
             <select data-field="moderatorId" data-row="${row.index}" class="w-full border border-slate-200 rounded px-2 py-1">
@@ -448,18 +625,20 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
       const value = e.target.value;
       row.preacherId = null;
       row.isGuestPreacher = false;
+      row.preacherScore = null;
       if (value === 'guest') { row.isGuestPreacher = true; row.guestName = row.guestName || row.preacherText; }
       else if (value.startsWith('m:')) row.preacherId = value.slice(2);
       else row.guestName = '';
       renderPreview();
       return;
     }
-    if (field === 'moderatorId') { row.moderatorId = e.target.value || null; return; }
+    if (field === 'moderatorId') { row.moderatorId = e.target.value || null; row.moderatorScore = null; renderPreview(); return; }
     row[field] = e.target.value;
+    if (field === 'date') renderPreview();
   }
 
   function importableRows() {
-    return rows.filter((r) => r.date && !r.isDuplicate);
+    return rows.filter((r) => r.date && !r.isDuplicate && !isPastDate(r.date));
   }
 
   function updateSummary() {
@@ -473,6 +652,7 @@ export function createPreachingScheduleImportModal({ supabase, departmentId, cur
   }
 
   function resetToUpload() {
+    setReading(false);
     rows = [];
     fileInput.value = '';
     progressEl.innerHTML = '';
