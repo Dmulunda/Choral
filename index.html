@@ -10,8 +10,10 @@
       document.documentElement.classList.add('dark');
     }
   </script>
-  <!-- Landing: visitors who are not signed in see the public guest page
-       (welcome.html). Signed-in members stay in the app. Any link with a
+  <!-- Landing: visitors who are not signed in see the church website
+       (site.html, rebuilt from the former Base44 site www.vpdottawa.com;
+       the guest page welcome.html stays available). Signed-in members
+       stay in the app. Any link with a
        query or hash (?signin=1 from the guest page, ?open=..., password
        reset links) is left alone. -->
   <script>
@@ -19,7 +21,7 @@
       try {
         if (location.search || location.hash.length > 1) return;
         var signedIn = Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); });
-        if (!signedIn) location.replace('welcome.html');
+        if (!signedIn) location.replace('site.html');
       } catch (e) { /* storage blocked: show the app as before */ }
     })();
   </script>
