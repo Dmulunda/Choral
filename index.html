@@ -11,9 +11,11 @@
     }
   </script>
   <!-- Landing: visitors who are not signed in see the church website
-       (site.html, rebuilt from the former Base44 site www.vpdottawa.com;
-       the guest page welcome.html stays available). Signed-in members
-       stay in the app. Any link with a
+       (site.html, rebuilt from the former Base44 site www.vpdottawa.com)
+       when it is switched on (church_branding.site_live, sql/191), else
+       the guest page (welcome.html). The choice is remembered in this
+       browser (vpd-site-live) and corrected by those pages, which read the
+       switch. Signed-in members stay in the app. Any link with a
        query or hash (?signin=1 from the guest page, ?open=..., password
        reset links) is left alone. -->
   <script>
@@ -21,7 +23,7 @@
       try {
         if (location.search || location.hash.length > 1) return;
         var signedIn = Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); });
-        if (!signedIn) location.replace('site.html');
+        if (!signedIn) location.replace(localStorage.getItem('vpd-site-live') === '1' ? 'site.html' : 'welcome.html');
       } catch (e) { /* storage blocked: show the app as before */ }
     })();
   </script>
@@ -334,8 +336,10 @@
                   class="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 hover:bg-slate-100">My Profile</button>
           <button type="button" data-account-action="change-password" data-i18n="sidebar.changePassword"
                   class="w-full text-left px-3 py-2.5 rounded-lg font-medium text-slate-700 hover:bg-slate-100">Change Password</button>
-          <a href="welcome.html" target="_blank" rel="noopener" data-i18n="sidebar.guestView"
+          <a href="welcome.html?guest=1" target="_blank" rel="noopener" data-i18n="sidebar.guestView"
              class="block w-full text-left px-3 py-2.5 rounded-lg font-medium text-indigo-700 hover:bg-indigo-50">👋 Guest view</a>
+          <a href="site.html?preview=1" target="_blank" rel="noopener" data-i18n="sidebar.churchWebsite"
+             class="block w-full text-left px-3 py-2.5 rounded-lg font-medium text-indigo-700 hover:bg-indigo-50">🌐 Church website</a>
           <div data-nav-group="view-as-wrap" class="hidden">
             <button type="button" data-account-action="view-as" data-i18n="sidebar.viewAs"
                     class="w-full text-left px-3 py-2.5 rounded-lg font-medium text-amber-600 hover:bg-amber-50">View As…</button>
@@ -627,8 +631,10 @@
       </div>
 
       <div class="px-6 py-3 border-t border-slate-800">
-        <a href="welcome.html" target="_blank" rel="noopener" data-i18n="sidebar.guestView"
+        <a href="welcome.html?guest=1" target="_blank" rel="noopener" data-i18n="sidebar.guestView"
            class="block w-full text-left px-3 py-2 rounded-lg font-medium text-sky-300 transition-colors hover:bg-slate-800">👋 Guest view</a>
+        <a href="site.html?preview=1" target="_blank" rel="noopener" data-i18n="sidebar.churchWebsite"
+           class="block w-full text-left px-3 py-2 rounded-lg font-medium text-sky-300 transition-colors hover:bg-slate-800">🌐 Church website</a>
       </div>
 
       <div id="view-as-wrap" data-nav-group="view-as-wrap" class="hidden px-6 py-3 border-t border-slate-800">

@@ -48,7 +48,7 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
 
   async function load() {
     bodyEl.innerHTML = `<p class="text-sm text-slate-500">${t('common.loading')}</p>`;
-    const { data, error } = await supabase.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, youtube2_url, instagram_url, tiktok_url, whatsapp_url, live_schedule').eq('id', true).maybeSingle();
+    const { data, error } = await supabase.from('church_branding').select('logo_url, address, email, phone, website_url, facebook_url, youtube_url, youtube2_url, instagram_url, tiktok_url, whatsapp_url, live_schedule, site_live').eq('id', true).maybeSingle();
     if (error) {
       bodyEl.innerHTML = `<p class="text-sm text-rose-600">${t('logo.failedToLoad', { message: error.message })}</p>`;
       return;
@@ -58,6 +58,46 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
 
   function render(logoUrl, address, email, phone, links = {}) {
     bodyEl.innerHTML = '';
+
+    // Church website on/off (sql/191): while off, visitors keep landing on
+    // the guest page; "View website" always opens it (site.html?preview=1).
+    const siteSection = document.createElement('div');
+    siteSection.className = 'mb-6 pb-6 border-b border-slate-200';
+    const drawSite = (live) => {
+      siteSection.innerHTML = `
+        <h3 class="text-sm font-semibold text-slate-700 mb-1">${t('site.title')}</h3>
+        <p class="text-xs text-slate-500 mb-3">${t(live ? 'site.onHint' : 'site.offHint')}</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" role="switch" aria-checked="${live}" data-action="site-live" class="inline-flex items-center gap-3 h-11 px-3 rounded-lg border ${live ? 'border-emerald-300 bg-emerald-50' : 'border-slate-300 bg-white'}">
+            <span class="relative inline-block w-11 h-6 rounded-full transition-colors ${live ? 'bg-emerald-500' : 'bg-slate-300'}"><span class="absolute top-0.5 ${live ? 'left-[22px]' : 'left-0.5'} w-5 h-5 rounded-full bg-white shadow transition-all"></span></span>
+            <span class="text-sm font-semibold ${live ? 'text-emerald-800' : 'text-slate-700'}">${t(live ? 'site.on' : 'site.off')}</span>
+          </button>
+          <a href="site.html?preview=1" target="_blank" rel="noopener" class="h-11 px-4 rounded-lg bg-indigo-600 text-white text-sm font-semibold inline-flex items-center hover:bg-indigo-700">${t('site.view')}</a>
+        </div>
+        <p data-el="site-status" class="text-sm mt-2"></p>`;
+      siteSection.querySelector('[data-action="site-live"]').addEventListener('click', async () => {
+        const next = !live;
+        const statusEl = siteSection.querySelector('[data-el="site-status"]');
+        statusEl.className = 'text-sm mt-2 text-slate-500';
+        statusEl.textContent = t('common.saving');
+        const { error } = await supabase.from('church_branding').upsert(
+          { id: true, site_live: next, updated_by: currentUserId, updated_at: new Date().toISOString() },
+          { onConflict: 'id' },
+        );
+        if (error) {
+          statusEl.className = 'text-sm mt-2 text-rose-600';
+          statusEl.textContent = t('site.saveFailed', { message: error.message });
+          return;
+        }
+        try { localStorage.setItem('vpd-site-live', next ? '1' : '0'); } catch { /* storage blocked */ }
+        drawSite(next);
+        const done = siteSection.querySelector('[data-el="site-status"]');
+        done.className = 'text-sm mt-2 text-emerald-600';
+        done.textContent = t(next ? 'site.nowOn' : 'site.nowOff');
+      });
+    };
+    drawSite(Boolean(links.site_live));
+    bodyEl.appendChild(siteSection);
 
     if (logoUrl) {
       const preview = document.createElement('img');

@@ -10,6 +10,11 @@
 // program dates that have a flyer) and "Nos Messages" (latest sermons;
 // the old site's four videos are shown when the app has none). Booking,
 // prayer, membership, courses and sign-in go to the app's own pages.
+//
+// On/off (church_branding.site_live, sql/191, switched in Church logo &
+// info): while off, visitors are sent to the guest page (welcome.html);
+// site.html?preview=1 ("View website") always shows the site, with a
+// notice saying whether it is online.
 import { supabase } from './supabaseClient.js';
 
 const A = 'https://ezrwmplohjvttwosqvrn.supabase.co/storage/v1/object/public/site-assets/vpd/';
@@ -20,6 +25,7 @@ const CREAM = '#F4E9D8';
 
 const T = {
   fr: {
+    previewOn: 'Aperçu : ce site est en ligne. Les visiteurs le voient.', previewOff: "Aperçu : ce site est hors ligne. Les visiteurs voient encore la page d'accueil invité. Mettez-le en ligne dans Logo et infos de l'église.",
     nav: [['about', 'Notre Église'], ['programmes', 'Programmes'], ['messages', 'Messages'], ['cours', 'Cours'], ['leaders', 'Leadership'], ['books', 'Livres'], ['donate', 'Dons'], ['contact', 'Contact']],
     book: 'Prendre Rendez-vous', youtube: 'YouTube', signin: 'Connexion', menu: 'Menu', planVisit: 'Planifier ma Venue',
     popKicker: 'Bienvenue', popTitle: 'BIENVENUE À LA VPD', popText: 'Nous sommes heureux de vous accueillir. Que vous soyez nouveau venu ou que vous souhaitiez devenir membre, nous serions honorés de rester en contact avec vous.',
@@ -78,6 +84,7 @@ const T = {
     rights: '© {year} Église VPD — La Voix de la Puissance Divine. Tous droits réservés.',
   },
   en: {
+    previewOn: 'Preview: this website is online. Visitors see it.', previewOff: 'Preview: this website is offline. Visitors still see the guest page. Turn it on in Church logo & info.',
     nav: [['about', 'Our Church'], ['programmes', 'Services'], ['messages', 'Messages'], ['cours', 'Courses'], ['leaders', 'Leadership'], ['books', 'Books'], ['donate', 'Give'], ['contact', 'Contact']],
     book: 'Book a Meeting', youtube: 'YouTube', signin: 'Sign in', menu: 'Menu', planVisit: 'Plan My Visit',
     popKicker: 'Welcome', popTitle: 'WELCOME TO VPD', popText: 'We are glad to welcome you. Whether you are new or would like to become a member, we would be honoured to stay in touch with you.',
@@ -166,6 +173,8 @@ let lang = (() => {
 })();
 let portal = null;
 let menuOpen = false;
+const PREVIEW = new URLSearchParams(location.search).get('preview') === '1';
+let siteLive = null; // from church_branding.site_live
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const ytId = (url) => (String(url || '').match(/(?:youtu\.be\/|v=|embed\/|live\/|shorts\/)([\w-]{11})/) || [])[1] || null;
@@ -428,11 +437,16 @@ function welcomePopup() {
   </div>`;
 }
 
+function previewNotice() {
+  if (!PREVIEW || siteLive === null) return '';
+  return `<div class="fixed bottom-0 inset-x-0 z-40 px-4 py-2.5 text-center text-sm font-semibold ${siteLive ? 'bg-emerald-600' : 'bg-amber-500'} text-white">${esc(siteLive ? tx().previewOn : tx().previewOff)}</div>`;
+}
+
 function render() {
   document.documentElement.lang = lang;
   document.title = lang === 'fr' ? 'VPD Ottawa — La Voix de la Puissance Divine' : 'VPD Ottawa — The Voice of Divine Power';
   const root = document.getElementById('site-root');
-  root.innerHTML = header() + '<main>' + hero() + about() + vision() + programmes() + upcoming() + messages() + live() + gallery() + community() + leaders() + team() + books() + donate() + visit() + courses() + contact() + '</main>' + footer() + welcomePopup();
+  root.innerHTML = header() + '<main>' + hero() + about() + vision() + programmes() + upcoming() + messages() + live() + gallery() + community() + leaders() + team() + books() + donate() + visit() + courses() + contact() + '</main>' + footer() + (PREVIEW ? '' : welcomePopup()) + previewNotice();
   root.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
     lang = b.dataset.lang;
     try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage blocked */ }
@@ -453,7 +467,19 @@ function closePopup() {
 }
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePopup(); });
-render();
+// Show the site at once when it is known to be online (or previewed);
+// otherwise wait for the switch so visitors aren't shown it by mistake.
+let cachedLive = null;
+try { cachedLive = localStorage.getItem('vpd-site-live'); } catch { /* storage blocked */ }
+if (PREVIEW || cachedLive === '1') render();
+supabase.from('church_branding').select('site_live').eq('id', true).maybeSingle()
+  .then(({ data, error }) => {
+    if (error) { if (!PREVIEW && cachedLive !== '1') render(); return; }
+    siteLive = Boolean(data?.site_live);
+    try { localStorage.setItem('vpd-site-live', siteLive ? '1' : '0'); } catch { /* storage blocked */ }
+    if (!siteLive && !PREVIEW) { location.replace('welcome.html'); return; }
+    render();
+  }, () => { if (!PREVIEW && cachedLive !== '1') render(); });
 supabase.functions.invoke('public-portal', { body: {} })
-  .then(({ data }) => { if (data) { portal = data; render(); } })
+  .then(({ data }) => { if (data) { portal = data; if (PREVIEW || siteLive === true || (siteLive === null && cachedLive === '1')) render(); } })
   .catch(() => { /* the page still shows everything that doesn't come from the app */ });

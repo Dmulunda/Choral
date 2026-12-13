@@ -447,7 +447,21 @@ async function checkLive() {
   if (changed) { render(); lastPhase = phaseKey(); }
 }
 
+// Church website switch (sql/191): when the website (site.html) is
+// online, visitors are sent there; ?guest=1 (the app's "Guest view" link)
+// keeps this page.
+function followSiteSwitch() {
+  if (new URLSearchParams(location.search).get('guest') === '1') return;
+  supabase.from('church_branding').select('site_live').eq('id', true).maybeSingle()
+    .then(({ data, error }) => {
+      if (error) return;
+      try { localStorage.setItem('vpd-site-live', data?.site_live ? '1' : '0'); } catch { /* storage blocked */ }
+      if (data?.site_live) location.replace('site.html');
+    }, () => {});
+}
+
 async function main() {
+  followSiteSwitch();
   render();
   const portal = supabase.functions.invoke('public-portal', { body: {} })
     .then(({ data: result, error }) => { if (!error && result) data = result; })
