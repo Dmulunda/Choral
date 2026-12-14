@@ -23,6 +23,9 @@
 // to the guest page (welcome.html); site.html?preview=1 ("View website")
 // always shows the site, with a notice saying whether it is online.
 // Only the parts that change are redrawn, so a playing video never restarts.
+// Super admin: when signed in, a pencil on each section opens the website
+// editor (components/siteEditorModal.js) at that section; saving updates
+// the page at once.
 import { supabase } from './supabaseClient.js';
 import { mergeContent, pick, isHttps } from './siteContent.js';
 import { fetchLiveStatus, youtubeEmbedUrl } from './liveStatus.js';
@@ -32,6 +35,13 @@ const LANG_KEY = 'choir-hub-lang';
 const NAVY = '#0B1F3A';
 const GOLD = '#D4AF37';
 const CREAM = '#F4E9D8';
+// Dark look (as in the church's reference screenshots): the cream sections
+// turn dark brown, white cards near-black, navy text near-white.
+const DARK_BG = '#30291D';
+const CARD = '#121212';
+const INK = '#ECFCFF';
+const BODY_TXT = '#C4D0E2';
+const MUTED = '#8F97A5';
 const A = 'https://ezrwmplohjvttwosqvrn.supabase.co/storage/v1/object/public/site-assets/vpd/';
 const CROSS = (w, rects) => `url("data:image/svg+xml,%3Csvg width='${w}' height='${w}' viewBox='0 0 ${w} ${w}' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23D4AF37'%3E${rects}%3C/g%3E%3C/svg%3E")`;
 const CROSS_BIG = CROSS(120, "%3Crect x='57' y='20' width='6' height='80' rx='3'/%3E%3Crect x='20' y='57' width='80' height='6' rx='3'/%3E");
@@ -69,6 +79,7 @@ const ICONS = {
   send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
   'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
 };
@@ -158,6 +169,8 @@ let menuOpen = false;
 let popupOpen = false;
 let chatOpen = false;
 let chat = [];
+let admin = null; // { id } when the super admin is signed in: pencils on each section
+let editor = null;
 const PREVIEW = new URLSearchParams(location.search).get('preview') === '1';
 let siteLive = null; // church_branding.site_live
 const signedIn = (() => {
@@ -176,7 +189,7 @@ const isLive = () => Boolean(liveStatus?.configured && liveStatus.live && liveSt
 const courseLink = (id) => (/^[0-9a-f-]{36}$/i.test(id || '') ? `index.html?open=training&course=${id}` : LINKS.join);
 const telHref = (p) => `tel:${String(p || '').replace(/[^\d+]/g, '')}`;
 const mapsHref = () => `https://maps.google.com/?q=${encodeURIComponent(C.contact.address || '')}`;
-const goldBtn = `background: ${GOLD}; color: ${NAVY};`;
+const goldBtn = `background: ${GOLD}; color: ${INK};`;
 // **word** -> bold gold, as on the old membership text.
 const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold text-[hsl(var(--secondary))]">$1</strong>');
 
@@ -187,7 +200,7 @@ const glows = `<div class="absolute top-0 right-0 w-72 h-72 rounded-full blur-3x
 const bgPhoto = (file, opacity, blend) => `<div class="absolute inset-0" style="background-image: url(&quot;${A}${file}&quot;); background-size: cover; background-position: center center; opacity: ${opacity}; mix-blend-mode: ${blend};"></div>`;
 const DARK = 'linear-gradient(135deg, rgb(11, 31, 58) 0%, rgb(19, 41, 75) 100%)';
 const DARK_REV = 'linear-gradient(135deg, rgb(19, 41, 75) 0%, rgb(11, 31, 58) 100%)';
-const head = ({ k, title, sub, light, mb = 'mb-14', subCls }) => `<div class="text-center ${mb}" data-reveal="translateY(20px)">${kicker(k)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold ${light ? 'text-white ' : ''}mb-5 leading-tight"${light ? '' : ` style="color: ${NAVY};"`}>${esc(title)}</h2>${bar(sub ? 'w-14 h-0.5 mx-auto mb-6' : 'w-14 h-0.5 mx-auto')}${sub ? `<p class="${subCls || 'text-sm sm:text-base max-w-xl mx-auto'}"${subCls ? '' : ' style="color: rgb(107, 114, 128);"'}>${esc(sub)}</p>` : ''}</div>`;
+const head = ({ k, title, sub, light, mb = 'mb-14', subCls }) => `<div class="text-center ${mb}" data-reveal="translateY(20px)">${kicker(k)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold ${light ? 'text-white ' : ''}mb-5 leading-tight"${light ? '' : ` style="color: ${INK};"`}>${esc(title)}</h2>${bar(sub ? 'w-14 h-0.5 mx-auto mb-6' : 'w-14 h-0.5 mx-auto')}${sub ? `<p class="${subCls || 'text-sm sm:text-base max-w-xl mx-auto'}"${subCls ? '' : ' style="color: ${MUTED};"'}>${esc(sub)}</p>` : ''}</div>`;
 const arrowBtn = (dir, size, name) => `<button type="button" data-slide="${name}" data-dir="${dir}" aria-label="${dir < 0 ? 'Précédent' : 'Suivant'}" class="absolute ${dir < 0 ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2 ${size === 9 ? 'w-9 h-9' : size === 11 ? 'w-11 h-11' : 'w-10 h-10'} rounded-full flex items-center justify-center transition-all hover:scale-110" style="background: rgba(0, 0, 0, 0.45);">${icon(dir < 0 ? 'chevron-left' : 'chevron-right', `${size === 9 ? 'w-4 h-4' : 'w-5 h-5'} text-white`)}</button>`;
 
 // ---- Slideshows (about, gallery, community, upcoming, live photos) ----
@@ -246,7 +259,7 @@ function hero() {
     ${img(h.photo) ? `<div class="absolute inset-0" style="background-image: url(&quot;${img(h.photo)}&quot;); background-size: cover; background-position: center center; opacity: 0.13; mix-blend-mode: luminosity;"></div>` : ''}
     <div class="absolute inset-0 opacity-30" style="background-image: radial-gradient(at 20% 40%, rgba(212, 175, 55, 0.25) 0%, transparent 55%), radial-gradient(at 80% 60%, rgba(212, 175, 55, 0.12) 0%, transparent 45%);"></div>
     <div class="absolute inset-0 opacity-[0.015]" style="background-image: ${CROSS_BIG};"></div>
-    <div class="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-[#F4E9D8]/30 to-transparent"></div>
+    <div class="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-[#30291D]/30 to-transparent"></div>
     <div class="relative z-10 w-full max-w-5xl mx-auto px-5 sm:px-8 text-center flex flex-col items-center pt-24 pb-16">
       <div class="flex items-center gap-3 mb-6" data-reveal="translateY(20px)"><div class="h-px w-8 bg-[#D4AF37]"></div><span class="text-[#D4AF37] text-xs sm:text-sm tracking-[0.35em] uppercase font-semibold">${esc(t.heroKicker)}</span><div class="h-px w-8 bg-[#D4AF37]"></div></div>
       ${img(h.logo) ? `<div class="mb-8 flex items-center justify-center" data-reveal="scale(0.95)"><img src="${img(h.logo)}" alt="Communauté La Voix de la Puissance Divine Ottawa" class="w-[min(84vw,520px)] h-auto object-contain"></div>` : ''}
@@ -264,9 +277,9 @@ function hero() {
 
 function memberCard() {
   const t = tx();
-  return `<article class="rounded-2xl p-5 sm:p-6" style="background: rgba(255, 255, 255, 0.74); border: 1px solid rgba(212, 175, 55, 0.25);"><div class="flex items-start gap-4">
+  return `<article class="rounded-2xl p-5 sm:p-6" style="background: rgba(18, 18, 18, 0.74); border: 1px solid rgba(212, 175, 55, 0.25);"><div class="flex items-start gap-4">
     <div class="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style="background: ${NAVY};">${icon('heart-handshake', 'w-5 h-5', GOLD)}</div>
-    <div><h3 class="font-heading text-lg sm:text-xl font-bold mb-1" style="color: ${NAVY};">${esc(t.memberTitle)}</h3><p class="text-sm leading-relaxed mb-4" style="color: rgb(100, 116, 139);">${esc(t.memberText)}</p>
+    <div><h3 class="font-heading text-lg sm:text-xl font-bold mb-1" style="color: ${INK};">${esc(t.memberTitle)}</h3><p class="text-sm leading-relaxed mb-4" style="color: #9DA8B8;">${esc(t.memberText)}</p>
     <a href="${LINKS.register}"><span class="inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs sm:text-sm font-bold transition-all hover:brightness-110" style="${goldBtn}">${esc(t.memberBtn)}${icon('external-link', 'w-3.5 h-3.5')}</span></a></div>
   </div></article>`;
 }
@@ -284,9 +297,9 @@ function aboutSlides() {
 
 function about() {
   const a = C.about;
-  return `<section id="about" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};"><div class="max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
+  return `<section id="about" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};"><div class="max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
     <div class="grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-      <div data-reveal="translateX(-30px)">${kicker(tx().aboutKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-6 leading-tight" style="color: ${NAVY};">${esc(L(a.title))}</h2>${bar('w-14 h-0.5 mb-8')}<p class="text-base sm:text-lg leading-relaxed" style="color: rgb(55, 65, 81); line-height: 1.85;">${esc(L(a.text))}</p></div>
+      <div data-reveal="translateX(-30px)">${kicker(tx().aboutKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-6 leading-tight" style="color: ${INK};">${esc(L(a.title))}</h2>${bar('w-14 h-0.5 mb-8')}<p class="text-base sm:text-lg leading-relaxed" style="color: ${BODY_TXT}; line-height: 1.85;">${esc(L(a.text))}</p></div>
       <div data-reveal="translateX(30px)" data-slot="about-slides">${aboutSlides()}</div>
     </div>
     <div class="mt-10 sm:mt-12 max-w-5xl mx-auto" data-reveal="translateY(20px)"><div class="grid grid-cols-1 gap-4 sm:gap-5">${memberCard()}</div></div>
@@ -309,20 +322,20 @@ function vision() {
 function events() {
   const t = tx();
   const s = C.services;
-  return `<section id="events" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};">
+  return `<section id="events" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};">
     ${bgPhoto('vpd-migrated/280cee2f2_5.jpg', 0.08, 'multiply')}
     <div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
-      <div class="text-center mb-14" data-reveal="translateY(20px)">${kicker(t.progKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-6 leading-tight" style="color: ${NAVY};">${esc(L(s.title))}</h2>${bar()}<p class="text-base text-gray-600 max-w-xl mx-auto">${esc(L(s.sub))}</p></div>
+      <div class="text-center mb-14" data-reveal="translateY(20px)">${kicker(t.progKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-6 leading-tight" style="color: ${INK};">${esc(L(s.title))}</h2>${bar()}<p class="text-base text-[#ADB8C8] max-w-xl mx-auto">${esc(L(s.sub))}</p></div>
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6 mb-10">${list(s.items).map((p, i) => {
     const bg = /^#[0-9a-f]{3,8}$/i.test(p.bg || '') ? p.bg : '#FCF0D5';
-    return `<div class="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 group border border-transparent hover:border-[#D4AF37]/20" data-reveal="translateY(30px)" data-delay="${i * 100}">
+    return `<div class="bg-[#121212] rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 group border border-transparent hover:border-[#D4AF37]/20" data-reveal="translateY(30px)" data-delay="${i * 100}">
       <div class="h-44 sm:h-48 xl:h-40 flex items-center justify-center overflow-hidden" style="background-color: ${bg};">${img(p.photo) ? `<img src="${img(p.photo)}" alt="${esc(L(p.name))}" class="w-full h-full object-contain" loading="lazy" style="background-color: ${bg};">` : ''}</div>
-      <div class="p-6 sm:p-7"><div class="inline-block text-xs font-bold tracking-wider uppercase px-3 py-1 rounded-full mb-4" style="background: rgba(11, 31, 58, 0.07); color: ${NAVY};">${esc(L(p.when))}</div>
-      <h3 class="font-heading font-bold text-lg sm:text-xl mb-2" style="color: ${NAVY};">${esc(L(p.name))}</h3><p class="text-2xl font-heading font-bold mb-4" style="color: ${GOLD};">${esc(L(p.time))}</p><p class="text-sm leading-relaxed" style="color: rgb(107, 114, 128);">${esc(L(p.text))}</p></div></div>`;
+      <div class="p-6 sm:p-7"><div class="inline-block text-xs font-bold tracking-wider uppercase px-3 py-1 rounded-full mb-4" style="background: #111315; color: ${INK};">${esc(L(p.when))}</div>
+      <h3 class="font-heading font-bold text-lg sm:text-xl mb-2" style="color: ${INK};">${esc(L(p.name))}</h3><p class="text-2xl font-heading font-bold mb-4" style="color: ${GOLD};">${esc(L(p.time))}</p><p class="text-sm leading-relaxed" style="color: ${MUTED};">${esc(L(p.text))}</p></div></div>`;
   }).join('')}</div>
       <div class="flex flex-col sm:flex-row gap-3 justify-center items-center" data-reveal="">
         <a href="${mapsHref()}" ${ext} class="flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-all duration-300 hover:shadow-md" style="background: ${NAVY}; color: white;">${icon('map-pin', 'w-4 h-4', GOLD)}${esc(t.directions)}</a>
-        <button type="button" data-nav="contact" class="px-6 py-3 rounded-full text-sm font-semibold border-2 transition-all duration-300 hover:bg-[#0B1F3A] hover:text-white" style="border-color: ${NAVY}; color: ${NAVY};">${esc(t.contactUs)}</button>
+        <button type="button" data-nav="contact" class="px-6 py-3 rounded-full text-sm font-semibold border-2 transition-all duration-300 hover:bg-[#0B1F3A] hover:text-white" style="border-color: #505657; color: ${INK};">${esc(t.contactUs)}</button>
       </div>
     </div></section>`;
 }
@@ -352,28 +365,28 @@ function upcomingBody() {
   const items = upcomingItems();
   const cur = slider('upcoming', Math.max(items.length, 1));
   const P = items[cur];
-  const pill = (name, text) => (text ? `<div class="flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold" style="background: rgba(11, 31, 58, 0.06); color: ${NAVY};">${icon(name, 'w-4 h-4 flex-shrink-0', GOLD)}<span>${esc(text)}</span></div>` : '');
+  const pill = (name, text) => (text ? `<div class="flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold" style="background: #111315; color: ${INK};">${icon(name, 'w-4 h-4 flex-shrink-0', GOLD)}<span>${esc(text)}</span></div>` : '');
   return `<div class="relative rounded-2xl overflow-hidden shadow-2xl bg-[#0B1F3A] border" style="aspect-ratio: 16 / 9; border-color: rgba(212, 175, 55, 0.18);">
       ${items.length ? items.map((it, k) => `<button type="button" data-frame="upcoming" data-i="${k}" ${it.image ? `data-zoom="${esc(it.image)}"` : ''} aria-label="${lang === 'fr' ? 'Agrandir l’affiche' : 'Open flyer'}" class="absolute inset-0 block w-full h-full fade-swap" style="opacity: ${k === cur ? 1 : 0}; pointer-events: ${k === cur ? 'auto' : 'none'};">${it.image ? `<img src="${esc(it.image)}" alt="${esc(it.title)}" ${k ? 'loading="lazy"' : ''} class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-white/70">${icon('image-off', 'w-12 h-12')}</div>`}</button>`).join('')
     : `<div class="absolute inset-0 w-full h-full flex items-center justify-center text-white/70">${icon('image-off', 'w-12 h-12')}</div>`}
       <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0B1F3A]/80 to-transparent pointer-events-none"></div>
       ${arrowBtn(-1, 11, 'upcoming')}${arrowBtn(1, 11, 'upcoming')}
     </div>
-    ${dots('upcoming', items.length, cur, { h: 5, wOn: 36, wOff: 9, on: GOLD, off: 'rgba(11,31,58,0.22)', wrap: 'flex justify-center gap-2 mt-5' })}
-    ${P ? `<article class="relative mt-7 rounded-2xl p-6 sm:p-8 shadow-sm border" style="background: rgba(255, 255, 255, 0.92); border-color: rgba(212, 175, 55, 0.2);">
-      <h3 class="font-heading text-2xl sm:text-3xl font-bold mb-4 pr-12" style="color: ${NAVY};">${esc(P.title)}</h3>
+    ${dots('upcoming', items.length, cur, { h: 5, wOn: 36, wOff: 9, on: GOLD, off: 'rgba(236,252,255,0.22)', wrap: 'flex justify-center gap-2 mt-5' })}
+    ${P ? `<article class="relative mt-7 rounded-2xl p-6 sm:p-8 shadow-sm border" style="background: rgba(18, 18, 18, 0.92); border-color: rgba(212, 175, 55, 0.2);">
+      <h3 class="font-heading text-2xl sm:text-3xl font-bold mb-4 pr-12" style="color: ${INK};">${esc(P.title)}</h3>
       <div class="grid sm:grid-cols-3 gap-3 mb-5">${pill('calendar-days', P.date)}${pill('clock', P.time)}${pill('map-pin', P.place)}</div>
-      ${P.text ? `<p class="text-sm sm:text-base leading-relaxed mb-7" style="color: rgb(100, 116, 139);">${esc(P.text)}</p>` : ''}
+      ${P.text ? `<p class="text-sm sm:text-base leading-relaxed mb-7" style="color: #9DA8B8;">${esc(P.text)}</p>` : ''}
       ${P.cta ? `<a href="${P.cta}" class="inline-flex"><span class="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm sm:text-base font-bold transition-all hover:brightness-110 hover:scale-[1.02]" style="${goldBtn}">${icon('calendar-days', 'w-4 h-4')}${esc(t.upRegister)}${icon('external-link', 'w-4 h-4')}</span></a>` : ''}
     </article>` : ''}`;
 }
 
 function upcoming() {
   const u = C.upcoming;
-  return `<section id="annonces" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};">
+  return `<section id="annonces" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};">
     <div class="absolute inset-0 opacity-50" style="background-image: linear-gradient(135deg, rgba(11, 31, 58, 0.04) 0%, transparent 45%, rgba(212, 175, 55, 0.08) 100%);"></div>
     <div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
-      <div class="text-center mb-12" data-reveal="translateY(20px)">${kicker(tx().upKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${NAVY};">${esc(L(u.title))}</h2>${bar()}<p class="text-sm sm:text-base max-w-2xl mx-auto" style="color: rgb(107, 114, 128);">${esc(L(u.sub))}</p></div>
+      <div class="text-center mb-12" data-reveal="translateY(20px)">${kicker(tx().upKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${INK};">${esc(L(u.title))}</h2>${bar()}<p class="text-sm sm:text-base max-w-2xl mx-auto" style="color: ${MUTED};">${esc(L(u.sub))}</p></div>
       <div class="max-w-5xl mx-auto" data-reveal="translateY(30px)" data-slot="upcoming">${upcomingBody()}</div>
     </div></section>`;
 }
@@ -419,17 +432,17 @@ function liveBody() {
       <div class="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"><div class="w-16 h-16 rounded-full flex items-center justify-center mb-5" style="background: rgba(212, 175, 55, 0.14);">${icon('radio', 'w-8 h-8', GOLD)}</div><p class="text-white font-heading text-2xl sm:text-3xl font-bold mb-3">${esc(L(l.soon))}</p></div>
     </div></a>`;
   }
-  return `${frame}<div class="flex justify-center mt-8"><a href="${esc(ytLive)}" ${ext}><span class="flex items-center gap-2 px-8 py-4 rounded-full font-semibold text-sm sm:text-base transition-all duration-300 hover:brightness-110 ${live ? 'vpd-live-slow-pulse' : ''}" style="background: ${live ? '#B91C1C' : GOLD}; color: ${live ? 'white' : NAVY};">${esc(live ? t.weLive : t.liveBtn)}${icon('external-link', 'w-4 h-4')}</span></a></div>`;
+  return `${frame}<div class="flex justify-center mt-8"><a href="${esc(ytLive)}" ${ext}><span class="flex items-center gap-2 px-8 py-4 rounded-full font-semibold text-sm sm:text-base transition-all duration-300 hover:brightness-110 ${live ? 'vpd-live-slow-pulse' : ''}" style="background: ${live ? '#B91C1C' : GOLD}; color: ${live ? 'white' : INK};">${esc(live ? t.weLive : t.liveBtn)}${icon('external-link', 'w-4 h-4')}</span></a></div>`;
 }
 
 function liveHead() {
   const l = C.live;
   const live = isLive();
-  return `<span class="inline-flex items-center gap-2 text-xs sm:text-sm tracking-[0.3em] uppercase font-semibold mb-4" style="color: ${live ? '#B91C1C' : GOLD};">${icon('radio', 'w-4 h-4')}${esc(tx().liveKicker)}</span><h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${NAVY};">${esc(L(l.title))}</h2>${bar()}<p class="text-sm sm:text-base max-w-xl mx-auto" style="color: rgb(107, 114, 128);">${esc(live ? tx().liveSubOn : L(l.sub))}</p>`;
+  return `<span class="inline-flex items-center gap-2 text-xs sm:text-sm tracking-[0.3em] uppercase font-semibold mb-4" style="color: ${live ? '#B91C1C' : GOLD};">${icon('radio', 'w-4 h-4')}${esc(tx().liveKicker)}</span><h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${INK};">${esc(L(l.title))}</h2>${bar()}<p class="text-sm sm:text-base max-w-xl mx-auto" style="color: ${MUTED};">${esc(live ? tx().liveSubOn : L(l.sub))}</p>`;
 }
 
 function live() {
-  return `<section id="live" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};">
+  return `<section id="live" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};">
     <div class="absolute inset-0" style="background-image: linear-gradient(135deg, rgba(212, 175, 55, 0.13), transparent 45%, rgba(11, 31, 58, 0.08));"></div>
     <div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
       <div class="text-center mb-12" data-reveal="translateY(20px)" data-slot="live-head">${liveHead()}</div>
@@ -485,11 +498,11 @@ function community() {
 
 function leaders() {
   const l = C.leaders;
-  return `<section id="leaders" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};"><div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
+  return `<section id="leaders" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};"><div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
     ${head({ k: tx().leadKicker, title: L(l.title), mb: 'mb-16' })}
     <div class="space-y-20 sm:space-y-24">${list(l.items).map((p, i) => `<div class="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16 items-center" data-reveal="translateY(35px)">
       <div class="flex justify-center ${i % 2 ? 'md:order-2' : 'md:order-1'}"><div class="relative group"><div class="absolute -inset-3 rounded-full opacity-20 blur-xl" style="background: ${GOLD};"></div><div class="relative w-60 h-60 sm:w-80 sm:h-80 rounded-full overflow-hidden" style="border: 3px solid rgba(212, 175, 55, 0.5);">${img(p.photo) ? `<img src="${img(p.photo)}" alt="${esc(L(p.name))}" loading="lazy" class="w-full h-full object-cover">` : ''}</div></div></div>
-      <div class="relative ${i % 2 ? 'md:order-1' : 'md:order-2'}"><span class="text-xs tracking-[0.3em] uppercase font-semibold mb-3 block pr-12" style="color: ${GOLD};">${esc(L(p.role))}</span><h3 class="font-heading text-2xl sm:text-3xl md:text-4xl font-bold mb-6 leading-tight pr-12" style="color: ${NAVY};">${esc(L(p.name))}</h3>${bar('w-10 h-0.5 mb-6')}<p class="text-sm sm:text-base leading-relaxed" style="color: rgb(55, 65, 81); line-height: 1.9;">${esc(L(p.bio))}</p></div>
+      <div class="relative ${i % 2 ? 'md:order-1' : 'md:order-2'}"><span class="text-xs tracking-[0.3em] uppercase font-semibold mb-3 block pr-12" style="color: ${GOLD};">${esc(L(p.role))}</span><h3 class="font-heading text-2xl sm:text-3xl md:text-4xl font-bold mb-6 leading-tight pr-12" style="color: ${INK};">${esc(L(p.name))}</h3>${bar('w-10 h-0.5 mb-6')}<p class="text-sm sm:text-base leading-relaxed" style="color: ${BODY_TXT}; line-height: 1.9;">${esc(L(p.bio))}</p></div>
     </div>`).join('')}</div>
   </div></section>`;
 }
@@ -507,11 +520,11 @@ function team() {
 function books() {
   const b = C.books;
   if (!list(b.items).length) return '';
-  return `<section id="books" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};"><div class="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+  return `<section id="books" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};"><div class="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
     ${head({ k: tx().booksKicker, title: L(b.title), sub: L(b.sub) })}
-    ${L(b.more) ? `<div class="flex items-center justify-center gap-2 mb-10 px-5 py-3 rounded-full mx-auto w-fit text-sm" style="background: rgba(212, 175, 55, 0.1); border: 1px solid rgba(212, 175, 55, 0.25); color: rgb(157, 126, 44);" data-reveal="translateY(10px)"><span style="color: ${GOLD};">✦</span><span>${esc(L(b.more))}</span></div>` : ''}
-    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">${list(b.items).map((k, i) => `<div class="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col" style="border: 1px solid rgba(0, 0, 0, 0.06);" data-reveal="translateY(30px)" data-delay="${i * 100}">
-      <div class="aspect-[3/4] overflow-hidden bg-gray-50">${img(k.photo) ? `<img src="${img(k.photo)}" alt="${esc(L(k.name))}" loading="lazy" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-400">` : ''}</div>
+    ${L(b.more) ? `<div class="flex items-center justify-center gap-2 mb-10 px-5 py-3 rounded-full mx-auto w-fit text-sm" style="background: rgba(212, 175, 55, 0.1); border: 1px solid rgba(212, 175, 55, 0.25); color: #C9A44B;" data-reveal="translateY(10px)"><span style="color: ${GOLD};">✦</span><span>${esc(L(b.more))}</span></div>` : ''}
+    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">${list(b.items).map((k, i) => `<div class="group bg-[#121212] rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col" style="border: 1px solid rgba(255, 255, 255, 0.06);" data-reveal="translateY(30px)" data-delay="${i * 100}">
+      <div class="aspect-[3/4] overflow-hidden bg-[#1A1A1A]">${img(k.photo) ? `<img src="${img(k.photo)}" alt="${esc(L(k.name))}" loading="lazy" class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-400">` : ''}</div>
       <div class="p-4 sm:p-5 mt-auto">${isHttps(k.link) ? `<a href="${esc(k.link)}" ${ext}><span class="w-full py-2.5 sm:py-3 rounded-full text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-2 transition-all duration-300 hover:brightness-110" style="border-color: ${GOLD}; color: ${GOLD}; background: transparent;"><span>${esc(tx().onAmazon)}</span>${icon('external-link', 'w-3 sm:w-4 h-3 sm:h-4')}</span></a>` : ''}</div>
     </div>`).join('')}</div>
   </div></section>`;
@@ -540,11 +553,11 @@ function donate() {
 
 function visit() {
   const v = C.visit;
-  return `<section id="visit" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};">
+  return `<section id="visit" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};">
     ${bgPhoto('vpd-migrated/4991ab62c_4.jpg', 0.08, 'multiply')}
     <div class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 lg:px-12">
-      <div class="text-center mb-14" data-reveal="translateY(20px)">${kicker(tx().visitKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${NAVY};">${esc(L(v.title))}</h2>${bar()}<p class="text-base text-gray-600 max-w-xl mx-auto">${esc(L(v.sub))}</p></div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 mb-12">${list(v.items).map((s, i) => `<div class="bg-white rounded-2xl p-7 sm:p-8 shadow-sm hover:shadow-lg transition-all duration-300 group text-center" data-reveal="translateY(30px)" data-delay="${i * 100}"><h3 class="font-heading font-bold text-lg sm:text-xl mb-3" style="color: ${NAVY};">${esc(L(s.title))}</h3><p class="text-sm leading-relaxed" style="color: rgb(107, 114, 128);">${esc(L(s.text))}</p></div>`).join('')}</div>
+      <div class="text-center mb-14" data-reveal="translateY(20px)">${kicker(tx().visitKicker)}<h2 class="font-heading text-3xl sm:text-4xl md:text-5xl font-bold mb-5 leading-tight" style="color: ${INK};">${esc(L(v.title))}</h2>${bar()}<p class="text-base text-[#ADB8C8] max-w-xl mx-auto">${esc(L(v.sub))}</p></div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 mb-12">${list(v.items).map((s, i) => `<div class="bg-[#121212] rounded-2xl p-7 sm:p-8 shadow-sm hover:shadow-lg transition-all duration-300 group text-center" data-reveal="translateY(30px)" data-delay="${i * 100}"><h3 class="font-heading font-bold text-lg sm:text-xl mb-3" style="color: ${INK};">${esc(L(s.title))}</h3><p class="text-sm leading-relaxed" style="color: ${MUTED};">${esc(L(s.text))}</p></div>`).join('')}</div>
     </div></section>`;
 }
 
@@ -576,21 +589,21 @@ const socials = () => [['facebook', C.footer.facebook], ['youtube', C.footer.you
 function contact() {
   const t = tx();
   const c = C.contact;
-  const row = (name, href, text, blank) => `<a href="${esc(href)}" ${blank ? ext : ''} class="flex items-center gap-4 bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition-all group"><div class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform" style="background: rgba(212, 175, 55, 0.1);">${icon(name, 'w-5 h-5', GOLD)}</div><span class="text-sm sm:text-base font-medium" style="color: ${NAVY};">${esc(text)}</span></a>`;
-  return `<section id="contact" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${CREAM};"><div class="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+  const row = (name, href, text, blank) => `<a href="${esc(href)}" ${blank ? ext : ''} class="flex items-center gap-4 bg-[#121212] rounded-xl p-4 shadow-sm hover:shadow-md transition-all group"><div class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform" style="background: rgba(212, 175, 55, 0.1);">${icon(name, 'w-5 h-5', GOLD)}</div><span class="text-sm sm:text-base font-medium" style="color: ${INK};">${esc(text)}</span></a>`;
+  return `<section id="contact" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK_BG};"><div class="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
     ${head({ k: t.contactKicker, title: L(c.title) })}
     <div class="grid lg:grid-cols-2 gap-8 sm:gap-12">
       <div class="space-y-5" data-reveal="translateX(-25px)">
         <div class="space-y-3">${c.address ? row('map-pin', mapsHref(), c.address, true) : ''}${c.phone ? row('phone', telHref(c.phone), c.phone) : ''}${c.email ? row('mail', `mailto:${c.email}`, c.email) : ''}</div>
-        <div class="flex gap-3">${socials().map(([n, u]) => `<a href="${esc(u)}" ${ext} aria-label="${n}" class="w-11 h-11 rounded-xl bg-white border flex items-center justify-center transition-all hover:border-[#D4AF37] hover:shadow-md" style="border-color: rgba(0, 0, 0, 0.1);">${icon(n, 'w-5 h-5', n === 'tiktok' ? null : NAVY)}</a>`).join('')}</div>
-        <div class="bg-white rounded-2xl p-5 shadow-sm"><h4 class="font-heading font-bold text-sm mb-4" style="color: ${NAVY};">${esc(t.hoursTitle)}</h4><div class="space-y-2">${list(c.hours).map((h) => `<div class="flex justify-between items-center text-sm"><span style="color: rgb(107, 114, 128);">${esc(L(h.day))}</span><span class="font-semibold" style="color: ${GOLD};">${esc(L(h.time))}</span></div>`).join('')}</div></div>
+        <div class="flex gap-3">${socials().map(([n, u]) => `<a href="${esc(u)}" ${ext} aria-label="${n}" class="w-11 h-11 rounded-xl bg-[#121212] border flex items-center justify-center transition-all hover:border-[#D4AF37] hover:shadow-md" style="border-color: rgba(255, 255, 255, 0.12);">${icon(n, 'w-5 h-5', INK)}</a>`).join('')}</div>
+        <div class="bg-[#121212] rounded-2xl p-5 shadow-sm"><h4 class="font-heading font-bold text-sm mb-4" style="color: ${INK};">${esc(t.hoursTitle)}</h4><div class="space-y-2">${list(c.hours).map((h) => `<div class="flex justify-between items-center text-sm"><span style="color: ${MUTED};">${esc(L(h.day))}</span><span class="font-semibold" style="color: ${GOLD};">${esc(L(h.time))}</span></div>`).join('')}</div></div>
         <div class="rounded-2xl overflow-hidden shadow-sm" style="height: 220px; isolation: isolate;"><div data-el="map" class="w-full h-full" style="position: relative;"></div></div>
       </div>
-      <div data-reveal="translateX(25px)"><div class="bg-white rounded-2xl p-7 sm:p-10 shadow-sm h-full">
-        <h3 class="font-heading font-bold text-xl sm:text-2xl mb-2" style="color: ${NAVY};">${esc(t.reqTitle)}</h3><p class="text-sm mb-8" style="color: rgb(107, 114, 128);">${esc(t.reqText)}</p>
+      <div data-reveal="translateX(25px)"><div class="bg-[#121212] rounded-2xl p-7 sm:p-10 shadow-sm h-full">
+        <h3 class="font-heading font-bold text-xl sm:text-2xl mb-2" style="color: ${INK};">${esc(t.reqTitle)}</h3><p class="text-sm mb-8" style="color: ${MUTED};">${esc(t.reqText)}</p>
         <div class="space-y-4">
           <a href="${LINKS.prayer}" class="block"><span class="w-full py-4 rounded-full font-semibold text-sm transition-all duration-300 hover:brightness-110 flex items-center justify-center gap-2" style="background: ${NAVY}; color: white;">${icon('send', 'w-4 h-4', GOLD)}${esc(t.reqPrayer)}</span></a>
-          <a href="${LINKS.booking}" class="block"><span class="block text-center w-full py-4 rounded-full font-semibold text-sm border-2 transition-all duration-300 hover:bg-[#0B1F3A] hover:text-white" style="border-color: ${NAVY}; color: ${NAVY};">${esc(t.reqBook)}</span></a>
+          <a href="${LINKS.booking}" class="block"><span class="block text-center w-full py-4 rounded-full font-semibold text-sm border-2 transition-all duration-300 hover:bg-[#0B1F3A] hover:text-white" style="border-color: #505657; color: ${INK};">${esc(t.reqBook)}</span></a>
         </div>
       </div></div>
     </div>
@@ -629,12 +642,12 @@ function popup() {
   if (!popupOpen) return '';
   const t = tx();
   return `<div data-el="popup" class="fixed inset-0 z-[90] flex items-center justify-center px-4 py-8" style="background: rgba(2, 8, 23, 0.72);" role="dialog" aria-modal="true" aria-labelledby="pop-title">
-    <div class="relative w-full max-w-3xl max-h-[92vh] rounded-2xl overflow-y-auto shadow-2xl" style="background: ${CREAM}; border: 1px solid rgba(212, 175, 55, 0.35);">
+    <div class="relative w-full max-w-3xl max-h-[92vh] rounded-2xl overflow-y-auto shadow-2xl" style="background: ${DARK_BG}; border: 1px solid rgba(212, 175, 55, 0.35);">
       <button type="button" data-action="close-popup" aria-label="${lang === 'fr' ? 'Fermer' : 'Close'}" class="absolute right-4 top-4 z-10 w-10 h-10 rounded-full flex items-center justify-center" style="background: rgba(11, 31, 58, 0.9); color: white;">${icon('x', 'w-4 h-4')}</button>
       <div class="px-6 sm:px-10 py-9 sm:py-11 text-center">
         <span class="text-xs sm:text-sm tracking-[0.3em] uppercase font-semibold block mb-4" style="color: ${GOLD};">${esc(t.popKicker)}</span>
-        <h2 id="pop-title" class="font-heading text-3xl sm:text-5xl font-bold mb-4 leading-tight" style="color: ${NAVY};">${esc(L(C.popup.title))}</h2>
-        <p class="max-w-2xl mx-auto text-sm sm:text-base leading-relaxed mb-7" style="color: rgb(71, 85, 105);">${esc(L(C.popup.text))}</p>
+        <h2 id="pop-title" class="font-heading text-3xl sm:text-5xl font-bold mb-4 leading-tight" style="color: ${INK};">${esc(L(C.popup.title))}</h2>
+        <p class="max-w-2xl mx-auto text-sm sm:text-base leading-relaxed mb-7" style="color: #B3BECD;">${esc(L(C.popup.text))}</p>
         <div class="grid grid-cols-1 gap-3">${memberCard()}</div>
       </div>
     </div></div>`;
@@ -700,7 +713,51 @@ function render() {
   if (y) window.scrollTo(0, y);
   onScroll();
   wire(root);
+  addPencils(root);
   initMap();
+}
+
+// Section of the page -> section of the editor (siteContent.js SCHEMA).
+const EDIT_KEYS = { top: 'hero', about: 'about', vision: 'vision', events: 'services', annonces: 'upcoming', messages: 'messages', live: 'live', gallery: 'gallery', oeuvres: 'community', leaders: 'leaders', team: 'team', books: 'books', donate: 'give', visit: 'visit', membership: 'courses', contact: 'contact', footer: 'footer' };
+function addPencils(root) {
+  if (!admin) return;
+  root.querySelectorAll('main > section, footer').forEach((sec) => {
+    const key = EDIT_KEYS[sec.id || sec.tagName.toLowerCase()];
+    if (!key || sec.querySelector(':scope > [data-edit]')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.edit = key;
+    b.title = lang === 'fr' ? 'Modifier cette section' : 'Edit this section';
+    b.setAttribute('aria-label', b.title);
+    b.className = `absolute right-5 top-24 z-30 w-10 h-10 rounded-full flex items-center justify-center shadow-xl`;
+    b.style.cssText = `background: ${NAVY}; color: ${GOLD};`;
+    b.innerHTML = icon('pencil', 'w-4 h-4');
+    sec.appendChild(b);
+  });
+}
+
+async function openEditor(section) {
+  if (!admin) return;
+  if (!editor) {
+    const { createSiteEditorModal } = await import('./components/siteEditorModal.js');
+    editor = createSiteEditorModal({
+      supabase,
+      currentUserId: admin.id,
+      onSaved: (content) => { C = mergeContent(JSON.parse(JSON.stringify(content))); render(); },
+    });
+  }
+  editor.open(section);
+}
+
+async function checkAdmin() {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) return;
+    const { data, error } = await supabase.rpc('is_super_admin');
+    if (error || data !== true) return;
+    admin = { id: session.user.id };
+    addPencils(document.getElementById('site-root'));
+  } catch { /* not signed in */ }
 }
 
 const SLOTS = { header, popup, chat: chatWidget, 'about-slides': aboutSlides, upcoming: upcomingBody, messages: messagesGrid, live: liveBody, 'live-head': liveHead, gallery: galleryBody, community: communityBody };
@@ -736,6 +793,8 @@ function onClick(e) {
     }).catch(() => {});
     return;
   }
+  const edit = tg.closest('[data-edit]');
+  if (edit) { openEditor(edit.dataset.edit); return; }
   const action = tg.closest('[data-action]')?.dataset.action;
   if (action === 'lang') {
     lang = lang === 'fr' ? 'en' : 'fr';
@@ -900,6 +959,7 @@ async function main() {
   // The welcome box opens shortly after the page, as on the old site.
   if (!PREVIEW && C.popup.show !== 'no') setTimeout(() => { popupOpen = true; redraw('popup'); }, 650);
   refreshLive();
+  if (signedIn) checkAdmin();
   setInterval(() => { if (!document.hidden) refreshLive(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLive(); });
   supabase.functions.invoke('public-portal', { body: {} })

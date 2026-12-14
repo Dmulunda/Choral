@@ -11,6 +11,8 @@
 // English pair has "FR → EN" and "EN → FR" buttons, and each section has
 // buttons that translate the whole section one way in a single request.
 // Shown only when ai-writer says this person may use it.
+// Also opened from the website itself: the super admin sees a pencil on
+// each section of site.html, which opens this editor at that section.
 // Each course card can be linked to a VPD Academy course (Membership and
 // courses): the website's button then opens that course in the app.
 import { t, getLang } from '../i18n.js';
@@ -24,12 +26,12 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const lbl = (v) => (v ? v[getLang() === 'fr' ? 'fr' : 'en'] || v.en : '');
 const blankFor = (kind) => (kind === 'text' || kind === 'long' ? { fr: '', en: '' } : kind === 'images' || kind === 'list' ? [] : '');
 
-export function createSiteEditorModal({ supabase, currentUserId }) {
+export function createSiteEditorModal({ supabase, currentUserId, onSaved }) {
   const root = document.createElement('div');
   root.dataset.el = 'site-editor';
   root.className = 'fixed inset-0 z-50 hidden items-stretch justify-center bg-black/50 sm:p-4';
   root.innerHTML = `
-    <div class="bg-white sm:rounded-xl shadow-xl w-full max-w-5xl flex flex-col max-h-full">
+    <div class="bg-white text-slate-900 sm:rounded-xl shadow-xl w-full max-w-5xl flex flex-col max-h-full">
       <div class="flex items-center gap-3 px-5 py-3 border-b border-slate-200">
         <h2 class="text-lg font-bold flex-1">${t('siteEdit.title')}</h2>
         <a href="site.html?preview=1" target="_blank" rel="noopener" class="h-10 px-3 rounded-lg border border-slate-300 text-sm font-semibold inline-flex items-center">${t('site.view')}</a>
@@ -323,9 +325,12 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
     if (error) { status(t('site.saveFailed', { message: error.message }), 'rose'); return; }
     dirty = false;
     status(t('siteEdit.saved'), 'emerald');
+    onSaved?.(content);
   }
 
-  function open() {
+  // section: open at that part of the website (the pencils on site.html).
+  function open(section) {
+    if (section && SCHEMA.some(([k]) => k === section)) current = section;
     root.classList.remove('hidden');
     root.classList.add('flex');
     load();
