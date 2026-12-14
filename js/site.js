@@ -12,6 +12,13 @@
 // calendar's program dates and public events (any change in the calendar
 // shows here), "Nos Messages" the latest sermons (the old site's four
 // videos while there are none).
+// Live (same check as live.html and the members' live banner: live-status,
+// the YouTube links and live-service times in Church logo & info): while
+// the church is live, the stream plays in the "En direct" section and a
+// red LIVE button shows in the header; otherwise the section shows the
+// next live service with a countdown. Checked every minute, and every 20 s
+// around service time. Only the parts that change are redrawn, so a
+// playing video is not restarted.
 // Courses: each card can be linked to a VPD Academy course and opens it.
 // Sign-in: "Connexion" opens Main's sign-in; once signed in the button
 // becomes "Mon espace" and goes straight into the app.
@@ -20,6 +27,8 @@
 // always shows the site, with a notice saying whether it is online.
 import { supabase } from './supabaseClient.js';
 import { mergeContent, pick, isHttps } from './siteContent.js';
+import { fetchLiveStatus, youtubeEmbedUrl, youtubeWatchUrl } from './liveStatus.js';
+import { serviceState, formatCountdown, formatServiceTime, slotFor, placeLabel } from './liveSchedule.js';
 
 const LANG_KEY = 'choir-hub-lang';
 const NAVY = '#0B1F3A';
@@ -37,6 +46,8 @@ const T = {
     upKicker: 'Annonces', special: 'Spécial', register: "S'inscrire", free: 'Gratuit',
     msgKicker: 'Prédications', msgAll: 'Voir tous les messages',
     liveKicker: 'En direct', liveBtn: 'Ouvrir la chaîne YouTube', livePage: 'Page du direct',
+    liveNow: 'EN DIRECT', liveNowTitle: 'Nous sommes en direct', watchYt: 'Regarder sur YouTube', nextLive: 'Prochain direct', countdown: 'Le direct commence dans',
+    starting: 'Le culte commence', startingSub: 'Le direct va apparaître ici dans un instant. Inutile de recharger la page.',
     galKicker: 'Galerie', comKicker: 'Communauté', leadKicker: 'Nos pasteurs', teamKicker: 'Équipe',
     booksKicker: 'Publications', onAmazon: 'Voir le livre',
     giveKicker: 'Offrandes et libéralités',
@@ -63,6 +74,8 @@ const T = {
     upKicker: 'Announcements', special: 'Special', register: 'Register', free: 'Free',
     msgKicker: 'Preaching', msgAll: 'See all messages',
     liveKicker: 'Live', liveBtn: 'Open the YouTube channel', livePage: 'Live page',
+    liveNow: 'LIVE', liveNowTitle: 'We are live', watchYt: 'Watch on YouTube', nextLive: 'Next live service', countdown: 'The live starts in',
+    starting: 'The service is starting', startingSub: 'The live stream will appear here in a moment. No need to reload the page.',
     galKicker: 'Gallery', comKicker: 'Community', leadKicker: 'Our pastors', teamKicker: 'Team',
     booksKicker: 'Publications', onAmazon: 'See the book',
     giveKicker: 'Offerings and giving',
@@ -99,6 +112,7 @@ let portal = null;
 let menuOpen = false;
 const PREVIEW = new URLSearchParams(location.search).get('preview') === '1';
 let siteLive = null; // from church_branding.site_live
+let liveStatus = null; // from live-status (null until known or on failure)
 const signedIn = (() => {
   try { return Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)); } catch { return false; }
 })();
@@ -126,11 +140,12 @@ function header() {
   const account = signedIn ? [LINKS.app, t.myApp] : [LINKS.signin, t.signin];
   return `<header class="fixed top-0 inset-x-0 z-40 backdrop-blur bg-[${NAVY}]/90 border-b border-white/10">
     <div class="max-w-7xl mx-auto px-4 h-16 flex items-center gap-3">
-      <a href="#top" class="shrink-0"><img src="${img(C.hero.logo)}" alt="Communauté La Voix de la Puissance Divine Ottawa" class="h-11 w-auto"></a>
+      <a href="#top" class="min-w-0 shrink overflow-hidden"><img src="${img(C.hero.logo)}" alt="VPD Ottawa" class="h-11 w-auto max-w-[130px] sm:max-w-[200px] object-contain object-left"></a>
       <nav class="hidden xl:flex items-center gap-1 mx-auto" aria-label="${esc(t.menu)}">
         ${t.nav.map(([id, label]) => `<a href="#${id}" class="px-2.5 h-10 flex items-center whitespace-nowrap text-[14px] font-medium text-white/85 hover:text-[${GOLD}]">${esc(label)}</a>`).join('')}
       </nav>
-      <div class="ml-auto xl:ml-0 flex items-center gap-2">
+      <div class="ml-auto xl:ml-0 flex items-center gap-2 shrink-0">
+        ${isLive() ? `<a href="#live" data-close-menu class="shrink-0 h-10 px-3 rounded-full inline-flex items-center gap-2 text-[13px] font-bold text-white bg-[#C81E1E] whitespace-nowrap"><span class="w-2.5 h-2.5 rounded-full bg-white animate-pulse" aria-hidden="true"></span>${esc(t.liveNow)}</a>` : ''}
         <div class="flex rounded-full border border-white/20 p-0.5 text-xs font-bold" role="group" aria-label="Langue / Language">
           ${['en', 'fr'].map((l) => `<button type="button" data-lang="${l}" aria-pressed="${l === lang}" class="h-8 min-w-[36px] px-2 rounded-full ${l === lang ? `bg-[${GOLD}] text-[${NAVY}]` : 'text-white/80'}">${l.toUpperCase()}</button>`).join('')}
         </div>
@@ -252,16 +267,50 @@ function messages() {
     <div class="text-center mt-10"><a href="${esc(String(channel || '').replace(/\/$/, ''))}/streams" ${ext} class="${btnGold}">${esc(t.msgAll)}</a></div>`);
 }
 
+const isLive = () => Boolean(liveStatus?.configured && liveStatus.live && liveStatus.video_id);
+const liveTz = () => liveStatus?.timezone || 'America/Toronto';
+
+function liveBody() {
+  const t = tx();
+  const l = C.live;
+  if (isLive()) {
+    const id = liveStatus.video_id;
+    return `<div class="max-w-4xl mx-auto">
+      <p class="m-0 mb-3 flex flex-wrap items-center gap-3"><span class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold tracking-wider text-white bg-[#C81E1E]"><span class="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></span>${esc(t.liveNow)}</span>
+        <span class="font-display text-[22px] text-[${NAVY}]">${esc(liveStatus.title || t.liveNowTitle)}</span></p>
+      <div class="relative w-full overflow-hidden rounded-3xl bg-black shadow-lg" style="padding-top:56.25%">
+        <iframe data-el="live-player" class="absolute inset-0 w-full h-full" src="${esc(youtubeEmbedUrl(id))}" title="${esc(liveStatus.title || 'YouTube')}" frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+      </div>
+      <div class="flex flex-wrap justify-center gap-3 mt-6"><a href="${esc(youtubeWatchUrl(id))}" ${ext} class="${btnGold}">${esc(t.watchYt)}</a><a href="${LINKS.live}" class="${btnLine} text-[${NAVY}]">${esc(t.livePage)}</a></div>
+    </div>`;
+  }
+  const ytLive = `${String(C.footer.youtube || '').replace(/\/$/, '')}/live`;
+  let overlay = `<span class="text-lg font-semibold">${esc(L(l.soon))}</span>`;
+  if (liveStatus?.configured) {
+    const st = serviceState(liveStatus.schedule, liveTz());
+    if (st.state === 'starting') {
+      overlay = `<span class="block text-2xl font-display">⏳ ${esc(t.starting)}</span><span class="block text-sm text-white/80 mt-1">${esc(t.startingSub)}</span>`;
+    } else if (st.next) {
+      const place = placeLabel(slotFor(liveStatus.schedule, st.next, liveTz()), C.contact.address, lang);
+      overlay = `<span class="block text-xs font-semibold tracking-[.25em] uppercase text-[#E8CF7A]">${esc(t.nextLive)}</span>
+        <span class="block font-display text-[26px] sm:text-[30px] first-letter:uppercase">${esc(formatServiceTime(st.next, liveTz(), lang))}</span>
+        ${place ? `<span class="block text-sm text-[#E8CF7A]">${esc(place)}</span>` : ''}
+        <span class="block text-sm text-white/80 mt-3">${esc(t.countdown)}</span>
+        <span data-el="live-countdown" class="block text-3xl sm:text-4xl font-bold tabular-nums">${esc(formatCountdown(st.next - Date.now(), lang))}</span>`;
+    }
+  }
+  return `<a href="${esc(liveStatus?.channel_url || ytLive)}" ${ext} class="relative block max-w-4xl mx-auto rounded-3xl overflow-hidden shadow-lg bg-[${NAVY}]">
+      ${img(l.photo) ? `<img src="${img(l.photo)}" alt="" loading="lazy" class="w-full aspect-video object-cover">` : '<span class="block aspect-video"></span>'}
+      <span class="absolute inset-x-0 bottom-0 p-5 sm:p-7 text-white" style="background:linear-gradient(transparent,rgba(11,31,58,.92) 45%)">${overlay}</span>
+    </a>
+    <div class="flex flex-wrap justify-center gap-3 mt-8"><a href="${esc(liveStatus?.channel_url || ytLive)}" ${ext} class="${btnGold}">${esc(t.liveBtn)}</a><a href="${LINKS.live}" class="${btnLine} text-[${NAVY}]">${esc(t.livePage)}</a></div>`;
+}
+
 function live() {
   const t = tx();
   const l = C.live;
-  const ytLive = `${String(C.footer.youtube || '').replace(/\/$/, '')}/live`;
-  return cream('live', `${head(t.liveKicker, L(l.title), L(l.sub))}
-    <a href="${esc(ytLive)}" ${ext} class="relative block max-w-4xl mx-auto rounded-3xl overflow-hidden shadow-lg bg-[${NAVY}]">
-      ${img(l.photo) ? `<img src="${img(l.photo)}" alt="" loading="lazy" class="w-full aspect-video object-cover">` : '<span class="block aspect-video"></span>'}
-      <span class="absolute inset-x-0 bottom-0 p-5 text-white text-lg font-semibold" style="background:linear-gradient(transparent,rgba(11,31,58,.9))">${esc(L(l.soon))}</span>
-    </a>
-    <div class="flex flex-wrap justify-center gap-3 mt-8"><a href="${esc(ytLive)}" ${ext} class="${btnGold}">${esc(t.liveBtn)}</a><a href="${LINKS.live}" class="${btnLine} text-[${NAVY}]">${esc(t.livePage)}</a></div>`);
+  return cream('live', `${head(t.liveKicker, L(l.title), L(l.sub))}<div data-slot="live">${liveBody()}</div>`);
 }
 
 function gallery() {
@@ -416,20 +465,75 @@ function render() {
   document.title = lang === 'fr' ? 'VPD Ottawa — La Voix de la Puissance Divine' : 'VPD Ottawa — The Voice of Divine Power';
   const root = document.getElementById('site-root');
   const y = window.scrollY;
-  root.innerHTML = header() + '<main>' + hero() + about() + vision() + programmes() + upcoming() + messages() + live() + gallery() + community() + leaders() + team() + books() + donate() + visit() + courses() + contact() + '</main>' + footer() + welcomePopup() + previewNotice();
+  root.innerHTML = `<div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${programmes()}<div data-slot="upcoming">${upcoming()}</div><div data-slot="messages">${messages()}</div>${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${courses()}${contact()}</main>${footer()}${welcomePopup()}${previewNotice()}`;
   if (y) window.scrollTo(0, y);
-  root.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
-    lang = b.dataset.lang;
-    try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage blocked */ }
-    render();
-  }));
-  root.querySelector('[data-action="menu"]')?.addEventListener('click', () => { menuOpen = !menuOpen; render(); });
-  root.querySelectorAll('[data-close-menu]').forEach((a) => a.addEventListener('click', () => { menuOpen = false; setTimeout(render, 0); }));
+  bindHeader();
   root.querySelector('[data-action="close-popup"]')?.addEventListener('click', closePopup);
   root.querySelector('[data-el="popup"]')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closePopup(); });
   root.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = tx().copied; } catch { /* clipboard blocked */ }
   }));
+}
+
+// Redraw one part only (the rest of the page, and a playing video, stay).
+function redraw(slot) {
+  const el = document.querySelector(`[data-slot="${slot}"]`);
+  if (!el) return;
+  el.innerHTML = slot === 'header' ? header() : slot === 'upcoming' ? upcoming() : slot === 'messages' ? messages() : liveBody();
+  if (slot === 'header') bindHeader();
+}
+
+function bindHeader() {
+  const el = document.querySelector('[data-slot="header"]');
+  el.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
+    lang = b.dataset.lang;
+    try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage blocked */ }
+    render();
+  }));
+  el.querySelector('[data-action="menu"]')?.addEventListener('click', () => { menuOpen = !menuOpen; redraw('header'); });
+  el.querySelectorAll('[data-close-menu]').forEach((a) => a.addEventListener('click', () => { if (menuOpen) { menuOpen = false; setTimeout(() => redraw('header'), 0); } }));
+}
+
+// Live status: redraw the live section and header only when the state
+// changes (live / not live / another video / the next service).
+let liveKey = '';
+function liveStateKey() {
+  if (!liveStatus?.configured) return 'none';
+  if (isLive()) return `live:${liveStatus.video_id}`;
+  const st = serviceState(liveStatus.schedule, liveTz());
+  return `${st.state}:${st.next ? st.next.getTime() : ''}`;
+}
+function applyLive() {
+  const key = liveStateKey();
+  if (key === liveKey) return;
+  const wasLive = liveKey.startsWith('live:');
+  liveKey = key;
+  redraw('live');
+  if (wasLive !== isLive()) redraw('header');
+}
+async function refreshLive() {
+  const next = await fetchLiveStatus();
+  if (!next) return;
+  liveStatus = next;
+  applyLive();
+}
+function startLive() {
+  refreshLive();
+  setInterval(() => { if (document.visibilityState === 'visible') refreshLive(); }, 60000);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || !liveStatus?.configured || isLive()) return;
+    if (serviceState(liveStatus.schedule, liveTz()).state === 'starting') refreshLive();
+  }, 20000);
+  setInterval(() => {
+    if (!liveStatus?.configured || isLive()) return;
+    const before = liveKey;
+    applyLive();
+    if (before !== liveKey && liveKey.startsWith('starting')) refreshLive();
+    const st = serviceState(liveStatus.schedule, liveTz());
+    const el = document.querySelector('[data-el="live-countdown"]');
+    if (el && st.next) el.textContent = formatCountdown(st.next - Date.now(), lang);
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshLive(); });
 }
 
 function closePopup() {
@@ -454,8 +558,9 @@ async function main() {
   }
   if (!content.error) C = mergeContent(content.data?.content);
   render();
+  startLive();
   supabase.functions.invoke('public-portal', { body: {} })
-    .then(({ data }) => { if (data) { portal = data; render(); } })
+    .then(({ data }) => { if (data) { portal = data; redraw('upcoming'); redraw('messages'); } })
     .catch(() => { /* everything that doesn't come from the app still shows */ });
 }
 main();
