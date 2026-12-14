@@ -116,7 +116,6 @@ export const DEFAULT_CONTENT = {
     paypal: 'vpdottawa@gmail.com',
     tithely: 'https://tithe.ly/give_new/www/#/tithely/give-one-time/6994380',
     cashapp: 'https://cash.app/$ngawalafrancis',
-    taxForm: 'https://forms.office.com/pages/responsepage.aspx?id=ixzG9n4XpEG7yRg5sTh4FxS9UOb6HbFGsWGPXrC8Dg1UNjM5TFBWWThMVFRSVUQ4Rks4TkQ5MkhJUS4u&origin=lprLink&route=shorturl',
   },
   visit: {
     title: bi('Planifiez votre Venue', 'Plan Your Visit'),
@@ -176,7 +175,7 @@ export const SCHEMA = [
   ['leaders', bi('Leadership', 'Leadership'), [f('title', 'text', 'Titre', 'Title'), f('items', 'list', 'Pasteurs', 'Pastors', { item: [f('photo', 'image', 'Photo', 'Photo'), f('role', 'text', 'Rôle', 'Role'), f('name', 'plain', 'Nom', 'Name'), f('bio', 'long', 'Biographie', 'Biography')], max: 12 })]],
   ['team', bi('Équipe', 'Team'), [f('title', 'text', 'Titre', 'Title'), f('text', 'long', 'Texte', 'Text'), f('photo', 'image', 'Photo', 'Photo'), f('caption', 'long', 'Légende', 'Caption')]],
   ['books', bi('Livres', 'Books'), [f('title', 'text', 'Titre', 'Title'), f('sub', 'long', 'Sous-titre', 'Subtitle'), f('more', 'text', 'Note en bas', 'Note below'), f('items', 'list', 'Livres', 'Books', { item: [f('photo', 'image', 'Couverture', 'Cover'), f('name', 'plain', 'Titre', 'Title'), f('link', 'plain', 'Lien (Amazon…)', 'Link (Amazon…)')], max: 24 })]],
-  ['give', bi('Dons', 'Giving'), [f('title', 'text', 'Titre', 'Title'), f('sub', 'long', 'Texte', 'Text'), f('interac', 'plain', 'Courriel Interac', 'Interac email'), f('paypal', 'plain', 'Courriel PayPal', 'PayPal email'), f('tithely', 'plain', 'Lien Tithe.ly', 'Tithe.ly link'), f('cashapp', 'plain', 'Lien CashApp', 'CashApp link'), f('taxForm', 'plain', 'Formulaire reçu d\'impôt', 'Tax receipt form link')]],
+  ['give', bi('Dons', 'Giving'), [f('title', 'text', 'Titre', 'Title'), f('sub', 'long', 'Texte', 'Text'), f('interac', 'plain', 'Courriel Interac', 'Interac email'), f('paypal', 'plain', 'Courriel PayPal', 'PayPal email'), f('tithely', 'plain', 'Lien Tithe.ly', 'Tithe.ly link'), f('cashapp', 'plain', 'Lien CashApp', 'CashApp link')]],
   ['visit', bi('Planifier sa venue', 'Plan your visit'), [f('title', 'text', 'Titre', 'Title'), f('sub', 'text', 'Sous-titre', 'Subtitle'), f('items', 'list', 'Étapes', 'Steps', { item: [f('title', 'text', 'Titre', 'Title'), f('text', 'long', 'Texte', 'Text')], max: 6 })]],
   ['courses', bi('Membres et cours', 'Membership and courses'), [f('title', 'text', 'Titre', 'Title'), f('sub', 'text', 'Sous-titre', 'Subtitle'), f('text', 'long', 'Texte (**mot** = en gras doré)', 'Text (**word** = bold gold)'), f('items', 'list', 'Cours', 'Courses', { item: [f('course', 'course', 'Cours dans VPD Academy', 'Course in VPD Academy'), f('photo', 'image', 'Photo', 'Photo'), f('tag', 'plain', 'Étiquette', 'Label'), f('name', 'text', 'Nom', 'Name'), f('teacher', 'plain', 'Dispensé par', 'Taught by'), f('text', 'long', 'Description', 'Description')], max: 12 })]],
   ['contact', bi('Contact', 'Contact'), [f('title', 'text', 'Titre', 'Title'), f('address', 'plain', 'Adresse', 'Address'), f('phone', 'plain', 'Téléphone', 'Phone'), f('email', 'plain', 'Courriel', 'Email'), f('hours', 'list', 'Horaires', 'Hours', { item: [f('day', 'text', 'Jour', 'Day'), f('time', 'plain', 'Heure', 'Time')], max: 10 })]],

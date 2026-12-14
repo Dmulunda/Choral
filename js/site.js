@@ -70,6 +70,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   'circle-play': '<circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>',
   expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
   mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
@@ -108,6 +109,13 @@ const T = {
     tithely: ['Tithe.ly', 'Donnez facilement et en toute sécurité via Tithe.ly, une plateforme de don certifiée.', 'Donner via Tithe.ly'],
     cashapp: ['CashApp', 'Vous pouvez aussi soutenir la VPD Ottawa avec CashApp en utilisant le lien sécurisé ci-dessous.', 'Payer avec CashApp'],
     tax: ["Demande de formulaire d'impôts", "Vous avez besoin d'un formulaire d'impôts lié à vos dons ? Remplissez le formulaire de demande ici.", 'Demander mon formulaire'],
+    taxForm: {
+      title: "Demande de reçu fiscal", member: 'Vous êtes membre ?', memberText: "Connectez-vous à l'application : vos dons et vos reçus fiscaux sont dans l'onglet Impôts, prêts à télécharger.", signIn: 'Se connecter', openTax: 'Ouvrir Impôts',
+      or: 'Ou faites votre demande ici', name: 'Nom complet (tel qu’il doit paraître sur le reçu)', email: 'Courriel', phone: 'Téléphone (facultatif)', address: 'Adresse postale (facultatif)', year: 'Année des dons', message: 'Message (facultatif)',
+      send: 'Envoyer la demande', sending: 'Envoi…', close: 'Fermer',
+      done: "Merci ! Si votre reçu est déjà prêt, il vient d'être envoyé à votre courriel. Sinon, l'équipe des finances a reçu votre demande et vous l'enverra. Vous recevrez un courriel de confirmation.",
+      invalid: 'Vérifiez votre nom et votre courriel.', tooMany: 'Trop de demandes pour aujourd’hui. Réessayez demain ou écrivez-nous.', failed: "La demande n'a pas pu être envoyée. Réessayez ou écrivez à vpdottawa@gmail.com.",
+    },
     copied: 'Copié !',
     visitKicker: 'Première visit', memKicker: 'votre Parcours', memBtn: 'Inscrivez-vous à nos cours', taughtBy: 'Dispensé par', enroll: 'Inscrivez-vous maintenant',
     contactKicker: 'Nous Rejoindre', hoursTitle: 'Horaires de Culte',
@@ -136,6 +144,13 @@ const T = {
     tithely: ['Tithe.ly', 'Give easily and securely through Tithe.ly, a certified giving platform.', 'Give with Tithe.ly'],
     cashapp: ['CashApp', 'You can also support VPD Ottawa with CashApp using the secure link below.', 'Pay with CashApp'],
     tax: ['Tax receipt request', 'Need a tax receipt for your donations? Fill in the request form here.', 'Request my receipt'],
+    taxForm: {
+      title: 'Tax receipt request', member: 'Are you a member?', memberText: 'Sign in to the app: your giving and your tax receipts are in the Tax tab, ready to download.', signIn: 'Sign in', openTax: 'Open Tax',
+      or: 'Or send your request here', name: 'Full name (as it should appear on the receipt)', email: 'Email', phone: 'Phone (optional)', address: 'Mailing address (optional)', year: 'Year of the donations', message: 'Message (optional)',
+      send: 'Send request', sending: 'Sending…', close: 'Close',
+      done: 'Thank you! If your receipt is already ready, it has just been sent to your email. Otherwise the finance team has your request and will send it to you. You will receive a confirmation email.',
+      invalid: 'Please check your name and email.', tooMany: 'Too many requests today. Try again tomorrow or write to us.', failed: 'The request could not be sent. Try again or write to vpdottawa@gmail.com.',
+    },
     copied: 'Copied!',
     visitKicker: 'First visit', memKicker: 'Your Journey', memBtn: 'Sign up for our courses', taughtBy: 'Taught by', enroll: 'Sign up now',
     contactKicker: 'Join Us', hoursTitle: 'Service Times',
@@ -541,7 +556,7 @@ function donate() {
     g.paypal && [t.paypal, copy(g.paypal, t.paypal[2])],
     isHttps(g.tithely) && [t.tithely, link(g.tithely, t.tithely[2])],
     isHttps(g.cashapp) && [t.cashapp, link(g.cashapp, t.cashapp[2])],
-    isHttps(g.taxForm) && [t.tax, link(g.taxForm, t.tax[2])],
+    [t.tax, `<button type="button" data-action="tax-form" class="w-full py-3 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-300 hover:brightness-110" style="${goldBtn}">${icon('file-text', 'w-4 h-4')}${esc(t.tax[2])}</button>`],
   ].filter(Boolean);
   return `<section id="donate" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK};">
     ${bgPhoto('vpd-migrated/ac777917e_6.jpg', 0.12, 'luminosity')}${glows}
@@ -665,6 +680,7 @@ function chatAnswer(q) {
   const hours = list(c.hours).map((h) => `${L(h.day).toLowerCase()} ${L(h.time)}`).join(', ');
   if (has(['horaire', 'culte', 'service', 'dimanche', 'mercredi', 'vendredi', 'time', 'schedule'])) return `${fr ? `Nos cultes ont lieu : ${esc(hours)}.` : `Our services: ${esc(hours)}.`} ${link('events')}`;
   if (has(['adresse', 'lieu', 'venir', 'direction', 'location', 'address', 'visit'])) return `${fr ? `Nous sommes au ${esc(c.address)}.` : `We are located at ${esc(c.address)}.`} ${link('visit')}`;
+  if (has(['impôt', 'impot', 'reçu', 'recu', 'fiscal', 'tax', 'receipt'])) return `${fr ? "Pour votre reçu fiscal : si vous êtes membre, connectez-vous à l'application (onglet Impôts). Sinon, faites la demande dans la section Dons, « Demande de formulaire d'impôts »." : 'For your tax receipt: members can sign in to the app (Tax tab). Otherwise, send the request in the Giving section, “Tax receipt request”.'} ${link('donate')}`;
   if (has(['don', 'offrande', 'donner', 'interac', 'paypal', 'tithe', 'give', 'donation'])) return `${fr ? `Vous pouvez donner par Interac à ${esc(g.interac)}, PayPal à ${esc(g.paypal)}, via Tithe.ly ou CashApp.` : `You can give by Interac at ${esc(g.interac)}, PayPal at ${esc(g.paypal)}, or through Tithe.ly.`} ${link('donate')}`;
   if (has(['contact', 'telephone', 'téléphone', 'appel', 'email', 'priere', 'prière', 'prayer', 'phone'])) return `${fr ? `Vous pouvez nous contacter au ${esc(c.phone)} ou par email à ${esc(c.email)}.` : `You can contact us at ${esc(c.phone)} or by email at ${esc(c.email)}.`} ${link('contact')}`;
   if (has(['youtube', 'live', 'direct'])) return `${fr ? "La section Live YouTube affiche le direct lorsqu'il est disponible." : 'The YouTube Live section shows the live stream when available.'} ${link('live')}`;
@@ -684,6 +700,66 @@ function chatWidget() {
     <div data-el="chat-log" class="flex-1 overflow-y-auto p-4 space-y-4">${chat.map((m) => `<div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}"><div class="flex items-start gap-2 max-w-[85%] ${m.role === 'user' ? 'flex-row-reverse' : ''}"><div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center ${m.role === 'user' ? 'bg-royal-100' : 'bg-gold/10'}">${m.role === 'user' ? icon('user', 'w-3.5 h-3.5 text-royal-900') : icon('bot', 'w-3.5 h-3.5 text-gold')}</div><div class="rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === 'user' ? 'bg-royal-900 text-white rounded-br-md' : 'bg-muted text-foreground rounded-bl-md'}">${m.html}</div></div></div>`).join('')}</div>
     <div class="p-4 border-t border-border flex-shrink-0"><form data-el="chat-form" class="flex gap-2"><input type="text" name="q" autocomplete="off" placeholder="${esc(t.chatPlaceholder)}" class="flex h-10 w-full border border-input bg-transparent px-3 py-1 shadow-sm rounded-full flex-1 text-sm focus:outline-none focus:ring-1 focus:ring-[hsl(var(--ring))]"><button type="submit" aria-label="${lang === 'fr' ? 'Envoyer' : 'Send'}" class="w-10 h-10 rounded-full bg-gold hover:bg-gold-light text-royal-900 p-0 flex-shrink-0 inline-flex items-center justify-center">${icon('send', 'w-4 h-4')}</button></form></div>
   </div>`;
+}
+
+// Tax receipt request (Dons -> Demande de formulaire d'impôts): members
+// are pointed to the app's Tax tab; anyone can send the form, handled by
+// the tax-receipt-request function (emails the receipt when it is ready,
+// otherwise tells the finance team).
+let taxFormOpen = false;
+let taxFormState = { status: '', msg: '' };
+function taxForm() {
+  if (!taxFormOpen) return '';
+  const t = tx().taxForm;
+  const y = new Date().getFullYear();
+  const field = (name, label, type = 'text', extra = '') => `<label class="block"><span class="block text-sm font-semibold mb-1.5" style="color: ${INK};">${esc(label)}</span><input name="${name}" type="${type}" ${extra} class="w-full h-11 rounded-xl px-4 text-sm border focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/60" style="background: ${CARD}; border-color: rgba(212, 175, 55, 0.25); color: ${INK};"></label>`;
+  const done = taxFormState.status === 'done';
+  return `<div data-el="tax-form" class="fixed inset-0 z-[90] flex items-center justify-center px-4 py-8" style="background: rgba(2, 8, 23, 0.72);" role="dialog" aria-modal="true" aria-labelledby="tax-title">
+    <div class="relative w-full max-w-2xl max-h-[92vh] rounded-2xl overflow-y-auto shadow-2xl" style="background: ${DARK_BG}; border: 1px solid rgba(212, 175, 55, 0.35);">
+      <button type="button" data-action="close-tax" aria-label="${esc(t.close)}" class="absolute right-4 top-4 z-10 w-10 h-10 rounded-full flex items-center justify-center" style="background: rgba(11, 31, 58, 0.9); color: white;">${icon('x', 'w-4 h-4')}</button>
+      <div class="px-6 sm:px-10 py-9 sm:py-10">
+        <span class="text-xs sm:text-sm tracking-[0.3em] uppercase font-semibold block mb-3" style="color: ${GOLD};">${esc(tx().giveKicker)}</span>
+        <h2 id="tax-title" class="font-heading text-2xl sm:text-4xl font-bold mb-6 leading-tight" style="color: ${INK};">${esc(t.title)}</h2>
+        <article class="rounded-2xl p-5 sm:p-6 mb-6" style="background: rgba(18, 18, 18, 0.74); border: 1px solid rgba(212, 175, 55, 0.25);"><div class="flex items-start gap-4">
+          <div class="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style="background: ${NAVY};">${icon('log-in', 'w-5 h-5', GOLD)}</div>
+          <div><h3 class="font-heading text-lg sm:text-xl font-bold mb-1" style="color: ${INK};">${esc(t.member)}</h3><p class="text-sm leading-relaxed mb-4" style="color: #9DA8B8;">${esc(t.memberText)}</p>
+          <a href="index.html?open=tax"><span class="inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs sm:text-sm font-bold transition-all hover:brightness-110" style="${goldBtn}">${esc(signedIn ? t.openTax : t.signIn)}${icon('external-link', 'w-3.5 h-3.5')}</span></a></div>
+        </div></article>
+        ${done ? `<p class="rounded-xl p-4 text-sm leading-relaxed" style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #A7F3D0;" role="status">${esc(t.done)}</p>` : `
+        <p class="text-sm font-semibold mb-4" style="color: ${GOLD};">${esc(t.or)}</p>
+        <form data-el="tax-request" class="space-y-4" novalidate>
+          ${field('full_name', t.name, 'text', 'required maxlength="200" autocomplete="name"')}
+          <div class="grid sm:grid-cols-2 gap-4">${field('email', t.email, 'email', 'required maxlength="254" autocomplete="email"')}${field('phone', t.phone, 'tel', 'maxlength="40" autocomplete="tel"')}</div>
+          ${field('address', t.address, 'text', 'maxlength="400" autocomplete="street-address"')}
+          <label class="block"><span class="block text-sm font-semibold mb-1.5" style="color: ${INK};">${esc(t.year)}</span><select name="fiscal_year" class="w-full h-11 rounded-xl px-4 text-sm border" style="background: ${CARD}; border-color: rgba(212, 175, 55, 0.25); color: ${INK};">${[y - 1, y, y - 2, y - 3].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></label>
+          <label class="block"><span class="block text-sm font-semibold mb-1.5" style="color: ${INK};">${esc(t.message)}</span><textarea name="message" rows="3" maxlength="2000" class="w-full rounded-xl px-4 py-3 text-sm border focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/60" style="background: ${CARD}; border-color: rgba(212, 175, 55, 0.25); color: ${INK};"></textarea></label>
+          <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden">
+          ${taxFormState.msg ? `<p class="text-sm" style="color: #FCA5A5;" role="alert">${esc(taxFormState.msg)}</p>` : ''}
+          <button type="submit" ${taxFormState.status === 'sending' ? 'disabled' : ''} class="w-full py-3.5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-300 hover:brightness-110 disabled:opacity-60" style="${goldBtn}">${icon('send', 'w-4 h-4')}${esc(taxFormState.status === 'sending' ? t.sending : t.send)}</button>
+        </form>`}
+      </div>
+    </div></div>`;
+}
+
+async function sendTaxRequest(form) {
+  const t = tx().taxForm;
+  const v = (n) => (form.elements[n]?.value || '').trim();
+  const data = { full_name: v('full_name'), email: v('email'), phone: v('phone'), address: v('address'), fiscal_year: Number(v('fiscal_year')), message: v('message'), website: v('website'), lang };
+  if (data.full_name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email)) { taxFormState = { status: '', msg: t.invalid }; redraw('tax-form'); restore(document.querySelector('[data-el="tax-request"]'), data); return; }
+  taxFormState = { status: 'sending', msg: '' };
+  redraw('tax-form');
+  restore(document.querySelector('[data-el="tax-request"]'), data);
+  const { data: res, error } = await supabase.functions.invoke('tax-receipt-request', { body: data }).then((r) => r, (e) => ({ error: e }));
+  let code = res?.error;
+  if (error && !code) code = await error.context?.json?.().then((j) => j?.error, () => null);
+  if (!error && res?.ok) { taxFormState = { status: 'done', msg: '' }; redraw('tax-form'); return; }
+  taxFormState = { status: '', msg: code === 'TOO_MANY' ? t.tooMany : code === 'INVALID' ? t.invalid : t.failed };
+  redraw('tax-form');
+  restore(document.querySelector('[data-el="tax-request"]'), data);
+}
+function restore(form, data) {
+  if (!form) return;
+  Object.entries(data).forEach(([k, val]) => { if (form.elements[k] && k !== 'website') form.elements[k].value = String(val ?? ''); });
 }
 
 function previewNotice() {
@@ -709,7 +785,7 @@ function render() {
   document.title = 'VPD Ottawa';
   const root = document.getElementById('site-root');
   const y = window.scrollY;
-  root.innerHTML = `<div class="min-h-screen"><div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${events()}${upcoming()}${messages()}${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${membership()}${contact()}</main>${footer()}</div><div data-slot="popup">${popup()}</div><div data-slot="chat">${chatWidget()}</div><button type="button" data-action="top" aria-label="${lang === 'fr' ? 'Haut de page' : 'Back to top'}" class="fixed bottom-8 right-8 w-12 h-12 bg-gold rounded-full flex items-center justify-center shadow-lg hover:shadow-xl hover:bg-gold-light transition-all z-40 opacity-0 scale-0">${icon('arrow-up', 'w-6 h-6 text-royal-900')}</button>${previewNotice()}`;
+  root.innerHTML = `<div class="min-h-screen"><div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${events()}${upcoming()}${messages()}${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${membership()}${contact()}</main>${footer()}</div><div data-slot="popup">${popup()}</div><div data-slot="tax-form">${taxForm()}</div><div data-slot="chat">${chatWidget()}</div><button type="button" data-action="top" aria-label="${lang === 'fr' ? 'Haut de page' : 'Back to top'}" class="fixed bottom-8 right-8 w-12 h-12 bg-gold rounded-full flex items-center justify-center shadow-lg hover:shadow-xl hover:bg-gold-light transition-all z-40 opacity-0 scale-0">${icon('arrow-up', 'w-6 h-6 text-royal-900')}</button>${previewNotice()}`;
   if (y) window.scrollTo(0, y);
   onScroll();
   wire(root);
@@ -760,7 +836,7 @@ async function checkAdmin() {
   } catch { /* not signed in */ }
 }
 
-const SLOTS = { header, popup, chat: chatWidget, 'about-slides': aboutSlides, upcoming: upcomingBody, messages: messagesGrid, live: liveBody, 'live-head': liveHead, gallery: galleryBody, community: communityBody };
+const SLOTS = { header, popup, 'tax-form': taxForm, chat: chatWidget, 'about-slides': aboutSlides, upcoming: upcomingBody, messages: messagesGrid, live: liveBody, 'live-head': liveHead, gallery: galleryBody, community: communityBody };
 function redraw(slot) {
   const el = document.querySelector(`[data-slot="${slot}"]`);
   if (!el) return;
@@ -806,6 +882,14 @@ function onClick(e) {
   } else if (action === 'close-popup') {
     popupOpen = false;
     redraw('popup');
+  } else if (action === 'tax-form') {
+    taxFormOpen = true;
+    taxFormState = { status: '', msg: '' };
+    redraw('tax-form');
+    document.querySelector('[data-el="tax-request"] input[name="full_name"]')?.focus();
+  } else if (action === 'close-tax') {
+    taxFormOpen = false;
+    redraw('tax-form');
   } else if (action === 'chat-open') {
     chatOpen = true;
     if (!chat.length) chat = [{ role: 'assistant', html: esc(tx().chatGreeting) }];
@@ -820,6 +904,8 @@ function onClick(e) {
 }
 
 function onSubmit(e) {
+  const tax = e.target.closest('[data-el="tax-request"]');
+  if (tax) { e.preventDefault(); sendTaxRequest(tax); return; }
   const form = e.target.closest('[data-el="chat-form"]');
   if (!form) return;
   e.preventDefault();
@@ -952,6 +1038,7 @@ async function main() {
     if (e.key !== 'Escape') return;
     document.querySelector('[data-el="lightbox"]')?.remove();
     if (popupOpen) { popupOpen = false; redraw('popup'); }
+    if (taxFormOpen) { taxFormOpen = false; redraw('tax-form'); }
   });
   window.addEventListener('scroll', onScroll, { passive: true });
   render();
