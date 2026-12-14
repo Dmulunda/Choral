@@ -11,6 +11,7 @@
 // `currentXModal?.root.remove()` — matches menuCustomizer.js's contract.
 import { t } from '../i18n.js';
 import { loadChurchBranding } from '../churchBranding.js';
+import { createSiteEditorModal } from './siteEditorModal.js';
 
 const BUCKET = 'church-logo';
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -43,6 +44,7 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
   document.body.appendChild(root);
 
   const bodyEl = root.querySelector('[data-el="body"]');
+  let siteEditor = null;
   root.querySelectorAll('[data-action="close"]').forEach((btn) => btn.addEventListener('click', close));
   root.addEventListener('click', (e) => { if (e.target === root) close(); });
 
@@ -73,8 +75,14 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
             <span class="text-sm font-semibold ${live ? 'text-emerald-800' : 'text-slate-700'}">${t(live ? 'site.on' : 'site.off')}</span>
           </button>
           <a href="site.html?preview=1" target="_blank" rel="noopener" class="h-11 px-4 rounded-lg bg-indigo-600 text-white text-sm font-semibold inline-flex items-center hover:bg-indigo-700">${t('site.view')}</a>
+          <button type="button" data-action="site-edit" class="h-11 px-4 rounded-lg border border-indigo-300 text-indigo-700 text-sm font-semibold hover:bg-indigo-50">✏️ ${t('siteEdit.open')}</button>
         </div>
         <p data-el="site-status" class="text-sm mt-2"></p>`;
+      // Text, photos and lists of the website (sql/192): opens on top.
+      siteSection.querySelector('[data-action="site-edit"]').addEventListener('click', () => {
+        siteEditor ||= createSiteEditorModal({ supabase, currentUserId });
+        siteEditor.open();
+      });
       siteSection.querySelector('[data-action="site-live"]').addEventListener('click', async () => {
         const next = !live;
         const statusEl = siteSection.querySelector('[data-el="site-status"]');
@@ -301,6 +309,14 @@ export function createChurchLogoModal({ supabase, currentUserId, onSaved }) {
     root.classList.add('hidden');
     root.classList.remove('flex');
   }
+
+  // superAdminHome removes `root` on re-render; take the editor with it.
+  const watch = new MutationObserver(() => {
+    if (root.isConnected) return;
+    siteEditor?.root.remove();
+    watch.disconnect();
+  });
+  watch.observe(document.body, { childList: true });
 
   return { open, root };
 }
