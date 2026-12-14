@@ -5,6 +5,7 @@
 // (deletes the enrollment row — lesson_progress is left alone in case
 // they're re-approved later) and a per-course Q&A panel (sql/071).
 import { renderLessonPlayer } from './lessonPlayer.js';
+import { renderCourseAnnouncementsPanel } from './courseAnnouncements.js';
 import { confirmDialog } from './confirmDialog.js';
 import { t } from '../i18n.js';
 
@@ -72,6 +73,7 @@ export function renderCoursePlayer(container, { supabase, course, currentUserId,
       </div>
       <h2 class="text-xl font-bold mb-1">${escapeHtml(course.title)}</h2>
       ${course.description ? `<p class="text-sm text-slate-500 mb-4">${escapeHtml(course.description)}</p>` : ''}
+      <div data-el="announcements" class="hidden bg-white rounded-xl shadow p-4 sm:p-6 mb-6"></div>
       <div data-el="modules" class="mb-6"></div>
       <div data-el="lesson-panel" class="bg-white rounded-xl shadow p-4 sm:p-6 mb-6"></div>
       <div data-el="questions" class="bg-white rounded-xl shadow p-4 sm:p-6"></div>
@@ -80,6 +82,13 @@ export function renderCoursePlayer(container, { supabase, course, currentUserId,
     container.querySelector('[data-action="back"]').addEventListener('click', () => onBack?.());
     container.querySelector('[data-action="drop"]').addEventListener('click', dropCourse);
     renderQuestions(container.querySelector('[data-el="questions"]'));
+    // Latest announcements of this course (sql/193); "See all" opens the
+    // Announcements tab filtered to it (training.js listens).
+    renderCourseAnnouncementsPanel(container.querySelector('[data-el="announcements"]'), {
+      supabase,
+      courseId: course.id,
+      onSeeAll: () => container.dispatchEvent(new CustomEvent('vpd:course-announcements', { detail: { courseId: course.id }, bubbles: true })),
+    });
 
     const modulesEl = container.querySelector('[data-el="modules"]');
     if (modules.length === 0) {

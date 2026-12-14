@@ -11,6 +11,8 @@
 // English pair has "FR → EN" and "EN → FR" buttons, and each section has
 // buttons that translate the whole section one way in a single request.
 // Shown only when ai-writer says this person may use it.
+// Each course card can be linked to a VPD Academy course (Membership and
+// courses): the website's button then opens that course in the app.
 import { t, getLang } from '../i18n.js';
 import { SCHEMA, mergeContent } from '../siteContent.js';
 
@@ -51,6 +53,9 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
   let dirty = false;
   let aiAllowed = false;
   let aiBusy = false;
+  let coursesPromise = null;
+  // VPD Academy courses, for linking the website's course cards.
+  const loadCourses = () => (coursesPromise ||= supabase.from('courses').select('id, title, published').order('title').then(({ data }) => data || [], () => []));
 
   root.querySelector('[data-action="close"]').addEventListener('click', close);
   saveBtn.addEventListener('click', save);
@@ -172,6 +177,14 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
     } else if (f.kind === 'plain') {
       wrap.innerHTML = `<label class="block">${label}<input type="text" value="${esc(typeof obj[k] === 'object' ? (obj[k]?.fr || '') : obj[k])}" class="w-full h-10 border border-slate-300 rounded-lg px-3 text-sm"></label>`;
       wrap.querySelector('input').addEventListener('input', (e) => { obj[k] = e.target.value.trim(); touch(); });
+    } else if (f.kind === 'course') {
+      wrap.innerHTML = `<label class="block">${label}<select class="w-full h-10 border border-slate-300 rounded-lg px-3 text-sm bg-white"><option value="">${t('siteEdit.noCourse')}</option></select></label>
+        <p class="text-xs text-slate-500 mt-1">${t('siteEdit.courseHint')}</p>`;
+      const sel = wrap.querySelector('select');
+      loadCourses().then((list) => {
+        sel.insertAdjacentHTML('beforeend', list.map((c) => `<option value="${c.id}" ${c.id === obj[k] ? 'selected' : ''}>${esc(c.title)}${c.published ? '' : ` (${t('courses.draft')})`}</option>`).join(''));
+      });
+      sel.addEventListener('change', () => { obj[k] = sel.value; touch(); });
     } else if (f.kind === 'choice') {
       wrap.innerHTML = `<label class="block">${label}<select class="h-10 border border-slate-300 rounded-lg px-3 text-sm">${f.options.map((o) => `<option value="${o}" ${obj[k] === o ? 'selected' : ''}>${t(`siteEdit.opt.${o}`)}</option>`).join('')}</select></label>`;
       wrap.querySelector('select').addEventListener('change', (e) => { obj[k] = e.target.value; touch(); });

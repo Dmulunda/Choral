@@ -12,6 +12,7 @@
 // calendar's program dates and public events (any change in the calendar
 // shows here), "Nos Messages" the latest sermons (the old site's four
 // videos while there are none).
+// Courses: each card can be linked to a VPD Academy course and opens it.
 // Sign-in: "Connexion" opens Main's sign-in; once signed in the button
 // becomes "Mon espace" and goes straight into the app.
 // On/off (church_branding.site_live, sql/191): while off, visitors are sent
@@ -331,6 +332,11 @@ function visit() {
     <div class="text-center mt-10"><a href="${LINKS.booking}" class="${btnGold}">${esc(t.planVisit)}</a></div>`);
 }
 
+// A course card linked to a VPD Academy course (Edit website) opens that
+// course in the app, after signing in (app.js / training.js); otherwise
+// the general sign-up.
+const courseLink = (id) => (/^[0-9a-f-]{36}$/i.test(id || '') ? `index.html?open=training&course=${id}` : LINKS.join);
+
 function courses() {
   const t = tx();
   const c = C.courses;
@@ -340,7 +346,7 @@ function courses() {
     <div class="grid md:grid-cols-3 gap-6">${list(c.items).map((k) => `<article class="rounded-3xl overflow-hidden bg-white/5 border border-white/10 flex flex-col">
       ${img(k.photo) ? `<img src="${img(k.photo)}" alt="${esc(L(k.name))}" loading="lazy" class="w-full aspect-[16/10] object-cover">` : ''}
       <div class="p-6 flex flex-col gap-2 flex-1"><h3 class="m-0 font-display text-[21px] text-white">${esc(L(k.name))}</h3><p class="m-0 text-sm text-[#E8CF7A]">${esc(L(k.by))}</p><p class="m-0 text-white/80 text-[15px] leading-relaxed flex-1">${esc(L(k.text))}</p>
-      <a href="${LINKS.join}" class="self-start mt-2 ${pill}">${esc(t.enroll)}</a></div>
+      <a href="${courseLink(k.course)}" class="self-start mt-2 ${pill}">${esc(t.enroll)}</a></div>
     </article>`).join('')}</div>`);
 }
 

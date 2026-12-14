@@ -1676,6 +1676,13 @@ async function applyDeepLinkFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const openTab = params.get('open');
   if (!openTab) return;
+  // A course card on the church website links here with &course=<id>;
+  // training.js opens that course (read once, then removed).
+  const courseId = params.get('course');
+  if (openTab === 'training' && /^[0-9a-f-]{36}$/i.test(courseId || '')) {
+    try { sessionStorage.setItem('vpd-open-course', courseId); } catch { /* storage blocked */ }
+    loadedTabs.delete('training');
+  }
 
   const deptKey = params.get('dept');
   if (deptKey && getMyDepartments().some((d) => d.key === deptKey)) {

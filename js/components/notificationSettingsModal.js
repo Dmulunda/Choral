@@ -29,6 +29,7 @@ const PREFERENCE_TYPES = [
   { type: 'disciplinary_letter', labelKey: 'notifications.type.disciplinaryLetter' },
   { type: 'app_suggestion', labelKey: 'notifications.type.appSuggestion' },
   { type: 'guest_follow_up_reminder', labelKey: 'notifications.type.guestFollowUpReminder' },
+  { type: 'course_announcement', labelKey: 'notifications.type.courseAnnouncement' },
   // Automatic reminders (sql/144). Email defaults ON for
   // these (the server treats "no saved preference" as email on), so the
   // checkbox default matches. Only listed once that migration is applied.

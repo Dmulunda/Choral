@@ -10,11 +10,14 @@
 // (not started / in progress / pending approval / approved), computed
 // from lesson_progress + course_approvals. Selecting a course swaps in
 // coursePlayer.js.
+// focusCourseId (a link from the church website, via training.js): that
+// course opens directly when the member is enrolled; otherwise its card is
+// scrolled to and highlighted, with its Request Access button.
 import { renderCoursePlayer } from './coursePlayer.js';
 import { openCertificate } from './certificate.js';
 import { t } from '../i18n.js';
 
-export function renderCourseCatalog(container, { supabase, currentUserId }) {
+export function renderCourseCatalog(container, { supabase, currentUserId, focusCourseId = null }) {
   load();
 
   async function load() {
@@ -63,6 +66,7 @@ export function renderCourseCatalog(container, { supabase, currentUserId }) {
       const card = document.createElement('div');
       card.className = 'text-left bg-white rounded-xl shadow p-4 sm:p-6 hover:shadow-md transition-shadow';
 
+      card.dataset.courseId = course.id;
       if (!isEnrolled) {
         card.appendChild(buildEnrollmentCard(course, enrollment));
       } else {
@@ -70,6 +74,17 @@ export function renderCourseCatalog(container, { supabase, currentUserId }) {
       }
       gridEl.appendChild(card);
     });
+
+    if (focusCourseId) {
+      const target = courses.find((c) => c.id === focusCourseId);
+      focusCourseId = null;
+      if (target && enrollmentByCourseId.get(target.id)?.status === 'approved') { openCourse(target); return; }
+      const card = target && gridEl.querySelector(`[data-course-id="${target.id}"]`);
+      if (card) {
+        card.classList.add('ring-2', 'ring-indigo-500');
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
 
     function buildEnrollmentCard(course, enrollment) {
       const status = enrollment?.status;
