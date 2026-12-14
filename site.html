@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VPD Ottawa — La Voix de la Puissance Divine</title>
+  <title>VPD Ottawa</title>
   <meta name="description" content="Communauté La Voix de la Puissance Divine Ottawa : un lieu de culte, de prière, de transformation et de puissance divine au cœur d'Ottawa. 2244 Russell Rd, Ottawa. Dimanche 10h30, mercredi 19h00, vendredi 18h30." />
   <meta property="og:title" content="VPD Ottawa — La Voix de la Puissance Divine" />
   <meta property="og:description" content="Un lieu de culte, de prière, de transformation et de puissance divine au cœur d'Ottawa." />
@@ -11,21 +11,57 @@
   <link rel="icon" type="image/png" href="https://ezrwmplohjvttwosqvrn.supabase.co/storage/v1/object/public/site-assets/vpd/vpd-logo-new.png" />
   <meta name="theme-color" content="#0B1F3A" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Yellowtail&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <!-- Same Tailwind theme as the former Base44 site (www.vpdottawa.com):
+       gold / royal colours, Playfair Display headings, Inter body. -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            gold: { DEFAULT: '#C9A84C', light: '#E8C97A' },
+            royal: { 100: '#C5CAE9', 600: '#3949AB', 800: '#1A237E', 900: '#0A1628' },
+            card: 'hsl(var(--card))', muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
+            foreground: 'hsl(var(--foreground))', border: 'hsl(var(--border))', input: 'hsl(var(--input))',
+          },
+          fontFamily: { heading: ['var(--font-heading)'], body: ['var(--font-body)'] },
+          opacity: { 8: '0.08' },
+          transitionDuration: { 400: '400ms' },
+        },
+      },
+    };
+  </script>
   <style>
+    :root { --font-heading: "Playfair Display", serif; --font-body: "Inter", sans-serif; --background: 220 20% 97%; --foreground: 222 30% 8%; --card: 0 0% 100%; --primary: 222 70% 15%; --secondary: 45 72% 55%; --muted: 220 15% 92%; --muted-foreground: 230 10% 45%; --border: 220 15% 88%; --input: 220 15% 88%; --ring: 45 72% 55%; --radius: .5rem; }
+    * { border-color: hsl(var(--border)); outline-color: hsl(var(--ring) / .5); }
     html { scroll-behavior: smooth; }
-    body { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #F4E9D8; color: #0E121B; }
-    .font-display { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; }
-    .font-script { font-family: Yellowtail, cursive; }
-    a { text-decoration: none; }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { background-color: hsl(var(--background)); color: hsl(var(--foreground)); font-family: var(--font-body); margin: 0; }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: hsl(var(--muted)); }
+    ::-webkit-scrollbar-thumb { background: hsl(var(--primary)); border-radius: 4px; }
+    .vpd-live-slow-pulse { animation: vpd-live-slow-pulse 5.6s ease-in-out infinite; }
+    @keyframes vpd-live-slow-pulse {
+      0%, 100% { filter: brightness(1); box-shadow: 0 0 0 rgba(185, 28, 28, 0); transform: scale(1); }
+      50% { filter: brightness(1.18); box-shadow: 0 0 28px rgba(185, 28, 28, .42); transform: scale(1.018); }
+    }
+    /* Blocks fade and slide in the first time they scroll into view. */
+    [data-reveal] { opacity: 0; transition: opacity .7s ease, transform .7s ease; }
+    [data-reveal].is-in { opacity: 1 !important; transform: none !important; }
+    .fade-swap { transition: opacity .65s ease; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .vpd-live-slow-pulse { animation: none; }
+      [data-reveal] { opacity: 1; transform: none !important; transition: none; }
+    }
   </style>
 </head>
 <body>
   <!-- The church's public website (js/site.js), rebuilt from the former
        Base44 site www.vpdottawa.com. -->
-  <div id="site-root"><p style="padding:2rem;text-align:center">Chargement… / Loading…</p></div>
+  <div id="site-root"></div>
   <script type="module" src="js/site.js"></script>
 </body>
 </html>
