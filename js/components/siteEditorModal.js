@@ -7,6 +7,10 @@
 // its starting content. Photos are shrunk in the browser (max 1600 px,
 // JPEG) and uploaded to the public site-assets bucket under vpd/uploads/.
 // "Upcoming programs" is not edited here: it follows the church calendar.
+// AI translation (Main only, ai-writer's translate_batch): each French /
+// English pair has "FR → EN" and "EN → FR" buttons, and each section has
+// buttons that translate the whole section one way in a single request.
+// Shown only when ai-writer says this person may use it.
 import { t, getLang } from '../i18n.js';
 import { SCHEMA, mergeContent } from '../siteContent.js';
 
@@ -45,6 +49,8 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
   let content = null;
   let current = SCHEMA[0][0];
   let dirty = false;
+  let aiAllowed = false;
+  let aiBusy = false;
 
   root.querySelector('[data-action="close"]').addEventListener('click', close);
   saveBtn.addEventListener('click', save);
@@ -63,6 +69,8 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
       return;
     }
     content = mergeContent(data?.content);
+    aiAllowed = await supabase.functions.invoke('ai-writer', { body: { task: 'ping' } })
+      .then(({ data: d }) => Boolean(d?.allowed), () => false);
     dirty = false;
     status('');
     drawNav();
@@ -81,7 +89,59 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
       bodyEl.insertAdjacentHTML('beforeend', `<p class="mb-4 text-sm rounded-lg bg-sky-50 text-sky-900 p-3">${t('siteEdit.upcomingHint')}</p>`);
     }
     const obj = content[key];
+    const pairs = collectPairs(fields, obj);
+    if (aiAllowed && pairs.length) {
+      const bar = document.createElement('div');
+      bar.className = 'mb-5 flex flex-wrap items-center gap-2 rounded-lg bg-violet-50 p-3';
+      bar.innerHTML = `<span class="text-sm text-violet-900 flex-1 min-w-[12rem]">${t('siteEdit.aiSection')}</span>
+        <button type="button" data-ai-all="en" class="h-10 px-3 rounded-lg bg-violet-600 text-white text-sm font-semibold disabled:opacity-50">✨ Français → English</button>
+        <button type="button" data-ai-all="fr" class="h-10 px-3 rounded-lg bg-violet-600 text-white text-sm font-semibold disabled:opacity-50">✨ English → Français</button>`;
+      bar.querySelectorAll('[data-ai-all]').forEach((b) => b.addEventListener('click', () => {
+        const target = b.dataset.aiAll;
+        const from = target === 'en' ? 'fr' : 'en';
+        const todo = collectPairs(fields, obj).filter((v) => v[from].trim());
+        if (!todo.length) return;
+        if (todo.some((v) => v[target].trim()) && !window.confirm(t('siteEdit.aiReplace', { lang: target === 'en' ? 'English' : 'Français' }))) return;
+        translate(todo, target);
+      }));
+      bodyEl.appendChild(bar);
+    }
     fields.forEach((f) => bodyEl.appendChild(fieldEl(f, obj, f.key)));
+  }
+
+  // Every { fr, en } text of a section, list items included.
+  function collectPairs(fields, obj, out = []) {
+    for (const f of fields) {
+      const v = obj?.[f.key];
+      if ((f.kind === 'text' || f.kind === 'long') && v && typeof v === 'object') out.push(v);
+      else if (f.kind === 'list' && Array.isArray(v)) v.forEach((item) => collectPairs(f.item, item, out));
+    }
+    return out;
+  }
+
+  // Translate the `from` side of each pair into `target`, in one request.
+  async function translate(pairs, target) {
+    if (aiBusy) return;
+    const from = target === 'en' ? 'fr' : 'en';
+    aiBusy = true;
+    root.querySelectorAll('[data-ai-all],[data-ai-one]').forEach((b) => { b.disabled = true; });
+    status(t('siteEdit.aiWorking'), 'violet');
+    const { data, error } = await supabase.functions.invoke('ai-writer', { body: { task: 'translate_batch', target, items: pairs.map((p) => p[from]) } })
+      .then((r) => r, (e) => ({ error: e }));
+    aiBusy = false;
+    let code = data?.error;
+    if (error && !code) code = await error.context?.json?.().then((j) => j?.error, () => null);
+    if (error || !Array.isArray(data?.items)) {
+      root.querySelectorAll('[data-ai-all],[data-ai-one]').forEach((b) => { b.disabled = false; });
+      status(t(code === 'DAILY_LIMIT' ? 'siteEdit.aiLimit' : 'siteEdit.aiFailed'), 'rose');
+      return;
+    }
+    pairs.forEach((p, i) => { p[target] = data.items[i]; });
+    dirty = true;
+    const y = bodyEl.scrollTop;
+    drawSection();
+    bodyEl.scrollTop = y;
+    status(t('siteEdit.aiDone', { n: pairs.length }), 'emerald');
   }
 
   // One field of `obj` (obj[k]), drawn by its kind.
@@ -98,6 +158,17 @@ export function createSiteEditorModal({ supabase, currentUserId }) {
       wrap.innerHTML = `${label}<div class="grid sm:grid-cols-2 gap-2">${['fr', 'en'].map((l) => `<label class="block"><span class="text-xs text-slate-500">${l === 'fr' ? 'Français' : 'English'}</span>
         ${f.kind === 'long' ? `<${tag} data-l="${l}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">${esc(obj[k][l])}${close}` : `<${tag} data-l="${l}" value="${esc(obj[k][l])}" class="w-full h-10 border border-slate-300 rounded-lg px-3 text-sm">`}</label>`).join('')}</div>`;
       wrap.querySelectorAll('[data-l]').forEach((i) => i.addEventListener('input', () => { obj[k][i.dataset.l] = i.value; touch(); }));
+      if (aiAllowed) {
+        const row = document.createElement('div');
+        row.className = 'grid sm:grid-cols-2 gap-2 mt-1';
+        row.innerHTML = ['en', 'fr'].map((target) => `<button type="button" data-ai-one="${target}" class="justify-self-start h-9 px-2 rounded-md text-xs font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-50">✨ ${target === 'en' ? 'FR → EN' : 'EN → FR'}</button>`).join('');
+        row.querySelectorAll('[data-ai-one]').forEach((b) => b.addEventListener('click', () => {
+          const target = b.dataset.aiOne;
+          if (!obj[k][target === 'en' ? 'fr' : 'en'].trim()) return;
+          translate([obj[k]], target);
+        }));
+        wrap.appendChild(row);
+      }
     } else if (f.kind === 'plain') {
       wrap.innerHTML = `<label class="block">${label}<input type="text" value="${esc(typeof obj[k] === 'object' ? (obj[k]?.fr || '') : obj[k])}" class="w-full h-10 border border-slate-300 rounded-lg px-3 text-sm"></label>`;
       wrap.querySelector('input').addEventListener('input', (e) => { obj[k] = e.target.value.trim(); touch(); });

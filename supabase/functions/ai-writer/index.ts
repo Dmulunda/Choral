@@ -8,6 +8,10 @@
 //   task 'formal'     -> more professional and respectful, same language, same facts
 //   task 'minutes'    -> rough notes -> { notes, decisions, action_items }
 //   task 'summary'    -> 3-5 sentence summary (e.g. of sermon notes)
+//   task 'translate_batch' { items: string[], target: 'fr'|'en' }
+//                     -> { items } the same texts translated into `target`, in
+//                        order (the church website editor: one request
+//                        for a whole section; counts once against the limit)
 // Replies { text } or, for 'minutes', { notes, decisions, action_items }.
 //
 // Who: the pastoral team and department admins/secretaries
@@ -24,7 +28,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
-const TASKS = ['ping', 'translate', 'polish', 'correct', 'formal', 'minutes', 'summary'];
+const TASKS = ['ping', 'translate', 'translate_batch', 'polish', 'correct', 'formal', 'minutes', 'summary'];
+const MAX_ITEMS = 80;
 const DAILY_LIMIT = 40;
 const MAX_TEXT = 12000;
 
@@ -38,6 +43,8 @@ function systemPrompt(task: string, locale: string) {
   switch (task) {
     case 'translate':
       return `${common} Translate the text: if it is in French, into English; otherwise into French (Canadian usage is welcome). Keep the meaning, tone, line breaks, names and Bible references. Use the usual name of each Bible book in the target language.`;
+    case 'translate_batch':
+      return `${common} You translate the texts of a church website. The user sends a JSON array of strings. Translate every string into ${lang}${locale === 'fr' ? ' (Canadian usage is welcome; use "vous")' : ''}. A string already in ${lang} is returned unchanged. Keep the meaning, tone, line breaks, names, addresses, times and Bible references; use the usual name of each Bible book in ${lang}. Return ONLY a JSON array of strings, the same length and in the same order.`;
     case 'polish':
       return `${common} Rewrite the text as a clear, warm church announcement in the same language as the text. Keep every fact. Keep it about the same length or shorter. Plain text, no markdown headings.`;
     case 'correct':
@@ -77,9 +84,12 @@ Deno.serve(async (req) => {
     if (task === 'ping') return json({ allowed: allowed && !!Deno.env.get('ANTHROPIC_API_KEY') });
     if (!allowed) return json({ error: 'NOT_ALLOWED' }, 403);
 
-    const text = String(body.text || '').trim().slice(0, MAX_TEXT);
+    const batch = task === 'translate_batch';
+    const items: string[] = batch && Array.isArray(body.items) ? body.items.slice(0, MAX_ITEMS).map((v: unknown) => String(v ?? '')) : [];
+    if (batch && (!items.length || items.join('').length > MAX_TEXT * 2)) return json({ error: 'items are required (up to 24000 characters)' }, 400);
+    const text = batch ? JSON.stringify(items) : String(body.text || '').trim().slice(0, MAX_TEXT);
     if (!text) return json({ error: 'text is required' }, 400);
-    const locale = body.locale === 'fr' ? 'fr' : 'en';
+    const locale = (batch ? body.target : body.locale) === 'fr' ? 'fr' : 'en';
 
 
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
@@ -101,7 +111,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: Deno.env.get('AI_WRITER_MODEL') || 'claude-haiku-5-5',
-        max_tokens: 2048,
+        max_tokens: batch ? 8192 : 2048,
         system: systemPrompt(task, locale),
         messages: [{ role: 'user', content: text }],
       }),
@@ -120,6 +130,16 @@ Deno.serve(async (req) => {
       output_tokens: out.usage?.output_tokens ?? null,
     });
 
+    if (batch) {
+      const match = reply.match(/\[[\s\S]*\]/);
+      try {
+        const parsed = JSON.parse(match ? match[0] : reply);
+        if (!Array.isArray(parsed) || parsed.length !== items.length) throw new Error('length');
+        return json({ items: parsed.map((v: unknown) => String(v ?? '')) });
+      } catch {
+        return json({ error: 'AI_FAILED' }, 502);
+      }
+    }
     if (task === 'minutes') {
       const match = reply.match(/\{[\s\S]*\}/);
       try {
