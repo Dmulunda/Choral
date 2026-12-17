@@ -340,7 +340,7 @@ export function renderAdminAutoPlanner(container, { supabase, adminUserId }) {
 
       statusEl.textContent = tn('planner.rosterSaved', rows.length, { date: dateStr });
       if (rows.length > 0 && choirDept) {
-        notifyDepartment(supabase, choirDept.id, t('notifications.newSchedule'), t('notifications.newScheduleBodyDate', { date: dateStr }));
+        notifyDepartment(supabase, choirDept.id, t('notifications.newSchedule'), t('notifications.newScheduleBodyDate', { date: dateStr }), { kind: 'schedule', date: dateStr });
       }
     } catch (error) {
       statusEl.textContent = t('planner.saveFailed', { message: error.message });

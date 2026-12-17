@@ -181,18 +181,23 @@ Deno.serve(async (req) => {
       );
       const { data: notification } = await cronAdmin
         .from('notifications')
-        .select('id, recipient_id, type, title, body')
+        .select('id, recipient_id, type, title, body, link, department:departments ( name )')
         .eq('id', notification_id)
         .maybeSingle();
       if (!notification) return json({ skipped: 'notification not found' });
+      // sql/195: the alert names its department and opens the exact
+      // place (stored link) when tapped.
+      const deptName = notification.department?.name;
+      const pushTitle = deptName && !notification.title.includes(deptName) ? `${deptName} · ${notification.title}` : notification.title;
       // Tapping opens the Live page for a "we're live" alert (sql/173),
       // otherwise the Notifications list.
-      const openUrl = notification.type === 'live_started' ? './live.html'
+      const openUrl = notification.link ? notification.link
+        : notification.type === 'live_started' ? './live.html'
         : notification.type === 'message_request' ? './?chat=requests'
         : notification.type === 'business_message' ? './?open=site-admin'
         : (notification.type === 'meeting_invite' || notification.type === 'meeting_starting') ? './?chat=meetings'
         : './?notifications=1';
-      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], notification.title, notification.body, openUrl);
+      const { sent, failed } = await sendToUsers(cronAdmin, [notification.recipient_id], pushTitle, notification.body, openUrl);
       return json({ sent, failed });
     }
 
@@ -263,7 +268,7 @@ Deno.serve(async (req) => {
       return json({ sent, failed });
     }
 
-    const { department_id, global: isGlobal, title, body } = requestBody;
+    const { department_id, global: isGlobal, title, body, kind } = requestBody;
     if (!title) return json({ error: 'title is required' }, 400);
 
     const { data: callerProfile } = await admin
@@ -292,6 +297,32 @@ Deno.serve(async (req) => {
         .eq('department_id', department_id)
         .eq('status', 'approved');
       targetUserIds = (members ?? []).map((m) => m.user_id);
+
+      const { data: dept } = await admin.from('departments').select('id, key, name').eq('id', department_id).maybeSingle();
+
+      // A posted schedule (sql/195) becomes a saved notification for each
+      // member: it shows in their list with the department's name, and
+      // its phone alert (sent by the notifications trigger) opens that
+      // department's schedule on that day.
+      if (kind === 'schedule' && dept) {
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(requestBody.date ?? '') ? requestBody.date : null;
+        const focus = /^[0-9a-f-]{36}$/i.test(requestBody.focus_id ?? '') ? requestBody.focus_id : null;
+        const link = (dept.key === 'choir' ? './?open=scheduling&dept=choir' : `./?open=dept-scheduling&dept=${dept.key}`)
+          + (date ? `&date=${date}` : '') + (focus ? `&focus=${focus}` : '');
+        const rows = targetUserIds.filter((id) => id !== caller.id).map((id) => ({
+          recipient_id: id, type: 'schedule_posted', title: `${dept.name} · ${String(title).slice(0, 200)}`,
+          body: body ? String(body).slice(0, 1000) : null, source_user_id: caller.id, department_id: dept.id, link,
+        }));
+        if (rows.length === 0) return json({ sent: 0, failed: 0 });
+        const { error: insertError } = await admin.from('notifications').insert(rows);
+        if (!insertError) return json({ saved: rows.length });
+        // Database not updated yet: fall back to a plain phone alert.
+      }
+
+      const deptUrl = dept ? (dept.key === 'choir' ? './?open=scheduling&dept=choir' : `./?open=dept-dashboard&dept=${dept.key}`) : './';
+      const deptTitle = dept && !String(title).includes(dept.name) ? `${dept.name} · ${title}` : title;
+      const { sent, failed } = await sendToUsers(admin, targetUserIds, deptTitle, body, deptUrl);
+      return json({ sent, failed });
     } else if (isGlobal) {
       if (!hasGlobalReach) return json({ error: 'Not allowed to send a church-wide notification' }, 403);
       const { data: everyone } = await admin.from('profiles').select('id').is('removed_at', null);

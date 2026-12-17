@@ -2578,6 +2578,9 @@ const TRANSLATIONS = {
     "taxRequests.none": "No requests yet.",
     "taxRequests.mailSubject": "Your {year} tax receipt — VPD Ottawa",
     "notifications.type.taxReceiptRequest": "Tax receipt requests (website)",
+    "notifications.type.schedulePosted": "New schedule posted in my department",
+    "notifications.type.scheduleChanged": "A program I'm on was changed",
+    "notifications.openIt": "Open",
     'budgetPage.noAccess': 'Nothing to show here.',
 
     'taxSettings.title': 'Tax Receipt Settings',
@@ -6420,6 +6423,9 @@ const TRANSLATIONS = {
     "taxRequests.none": "Aucune demande pour le moment.",
     "taxRequests.mailSubject": "Votre reçu fiscal {year} — VPD Ottawa",
     "notifications.type.taxReceiptRequest": "Demandes de reçus fiscaux (site web)",
+    "notifications.type.schedulePosted": "Nouveau programme publié dans mon département",
+    "notifications.type.scheduleChanged": "Un programme où je suis prévu a changé",
+    "notifications.openIt": "Ouvrir",
     'budgetPage.noAccess': 'Rien à afficher ici.',
 
     'taxSettings.title': 'Paramètres des reçus fiscaux',

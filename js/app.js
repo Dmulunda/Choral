@@ -2,7 +2,7 @@
 import { supabase } from './supabaseClient.js';
 import { initVersionCheck } from './versionCheck.js';
 import { initLiveBanner } from './components/liveBanner.js';
-import { initNotificationAlerts, stopNotificationAlerts } from './components/notificationAlerts.js';
+import { initNotificationAlerts, stopNotificationAlerts, parseChatTarget } from './components/notificationAlerts.js';
 import { renderSchedulingTab } from './scheduling.js';
 import { renderSongbookTab } from './songbook.js';
 import { renderVoiceExercises } from './components/voiceExercises.js';
@@ -1674,6 +1674,16 @@ localStorage.removeItem('choir-hub-session-started-at');
 // since navigated to themselves.
 async function applyDeepLinkFromUrl() {
   const params = new URLSearchParams(window.location.search);
+  if (!params.get('open')) return;
+  await applyDeepLink(params);
+  history.replaceState(null, '', window.location.pathname + window.location.hash);
+}
+
+// Opens ?open=<tab>[&dept=<key>][&date=YYYY-MM-DD][&focus=<id>] --
+// from the address bar, a tapped notification in the list
+// (notificationsModal.js) or a tapped phone alert (sw.js). date/focus
+// then scroll to that day or item and highlight it.
+async function applyDeepLink(params) {
   const openTab = params.get('open');
   if (!openTab) return;
   // A course card on the church website links here with &course=<id>;
@@ -1688,9 +1698,72 @@ async function applyDeepLinkFromUrl() {
   if (deptKey && getMyDepartments().some((d) => d.key === deptKey)) {
     await handleDepartmentSwitch(deptKey);
   }
-  if (lazyTabs[openTab]) activateTab(openTab);
+  if (lazyTabs[openTab]) {
+    // Force a fresh render so the item that changed is really there.
+    if (params.get('date') || params.get('focus')) loadedTabs.delete(openTab);
+    activateTab(openTab);
+  }
+  const date = params.get('date');
+  const focus = params.get('focus');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date || '') || /^[0-9a-f-]{36}$/i.test(focus || '')) {
+    focusDeepLinkTarget({ date, focus });
+  }
+}
 
-  history.replaceState(null, '', window.location.pathname + window.location.hash);
+window.addEventListener('cop:open-link', (e) => {
+  try {
+    const url = new URL(String(e.detail || ''), window.location.href);
+    if (url.pathname.endsWith('live.html')) { window.location.href = url.href; return; }
+    const chat = url.searchParams.get('chat');
+    if (chat && !url.searchParams.get('open')) { window.__copOpenChatHandler?.(parseChatTarget(chat)); return; }
+    applyDeepLink(url.searchParams);
+  } catch { /* bad link: stay where we are */ }
+});
+
+// Waits (up to ~6s) for the tab to render, then scrolls to the exact
+// item (data-focus-id) or the first thing on that date and flashes it.
+function focusDeepLinkTarget({ date, focus }) {
+  const dateTexts = date ? dateVariants(date) : [];
+  const started = Date.now();
+  const tick = () => {
+    const panel = document.querySelector('[data-tab-panel]:not(.hidden), main') || document.body;
+    let el = focus ? panel.querySelector(`[data-focus-id="${CSS.escape(focus)}"]`) : null;
+    if (!el && date) el = panel.querySelector(`[data-date="${CSS.escape(date)}"]`);
+    if (!el && dateTexts.length) el = findElementWithText(panel, dateTexts);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('ring-4', 'ring-amber-400', 'ring-offset-2', 'rounded-lg', 'transition');
+      setTimeout(() => el.classList.remove('ring-4', 'ring-amber-400', 'ring-offset-2'), 4000);
+      return;
+    }
+    if (Date.now() - started < 6000) setTimeout(tick, 250);
+  };
+  setTimeout(tick, 300);
+}
+
+function dateVariants(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const out = [iso, `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`];
+  ['fr-CA', 'en-CA'].forEach((loc) => {
+    out.push(dt.toLocaleDateString(loc, { day: 'numeric', month: 'long' }));
+    out.push(dt.toLocaleDateString(loc, { month: 'short', day: 'numeric' }));
+  });
+  return [...new Set(out)];
+}
+
+function findElementWithText(root, texts) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const value = node.nodeValue.toLowerCase();
+    if (!node.parentElement?.offsetParent) continue;
+    if (texts.some((tx) => value.includes(tx.toLowerCase()))) {
+      // Highlight the item's card, not just the date text.
+      return node.parentElement.closest('.border, li, tr, article') || node.parentElement;
+    }
+  }
+  return null;
 }
 
 async function showApp(session, { isFreshSignIn = false } = {}) {
