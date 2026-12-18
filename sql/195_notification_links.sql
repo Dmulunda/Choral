@@ -137,7 +137,7 @@ begin
     else 'Details updated / Détails mis à jour' end;
 
   insert into public.notifications (recipient_id, type, title, body, source_user_id, department_id, link)
-  select distinct dsa.user_id, 'schedule_changed',
+  select distinct dsa.user_id, 'schedule_changed'::public.notification_type,
          coalesce(v_dept_name, '') || ' · Program changed / Programme modifié',
          coalesce(nullif(new.title, ''), 'Service') || ' — ' || new.date::text || E'\n' || v_what,
          auth.uid(), new.department_id,
@@ -146,6 +146,10 @@ begin
   join public.profiles p on p.id = dsa.user_id and p.removed_at is null
   where dsa.shift_id = new.id and dsa.status in ('approved', 'pending')
     and dsa.user_id is distinct from auth.uid();
+  return new;
+exception when others then
+  -- An alert must never block saving the program itself.
+  raise warning 'notify_shift_changed: %', sqlerrm;
   return new;
 end;
 $$;
