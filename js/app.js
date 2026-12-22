@@ -24,6 +24,7 @@ import { renderToolsTab } from './toolsPage.js';
 import { renderTrainingTab } from './training.js';
 import { renderServiceProgramTab } from './serviceProgram.js';
 import { renderTaxTab } from './taxPage.js';
+import { renderSurveysTab, focusSurvey } from './surveysPage.js';
 import { renderEventsTab } from './eventsPage.js';
 import { renderSmallGroupsTab } from './smallGroupsPage.js';
 import { renderDiscipleshipTab } from './discipleshipPage.js';
@@ -57,7 +58,9 @@ import { renderPastorMeetingsTab } from './pastorMeetingsPage.js';
 import { renderSiteAdminTab } from './siteAdminPage.js';
 import { renderPastoralDashboardTab } from './pastoralDashboardPage.js';
 import { loadSiteAdminStatus, getIsSiteAdmin } from './siteAdmin.js';
-import { createPrayerRequestModal } from './components/prayerRequests.js';
+import { createPrayerRequestModal, createPrayerRequestQueueModal } from './components/prayerRequests.js';
+import { createPastorMeetingQueueModal } from './components/pastorMeetingRequests.js';
+import { createReimbursementInboxModal } from './components/reimbursementModal.js';
 import { createMemberRegistrationModal } from './components/memberRegistrationModal.js';
 import { createUrgentPrayerCasesModal } from './components/urgentPrayerCases.js';
 import { createChangePasswordModal } from './components/changePasswordModal.js';
@@ -150,6 +153,7 @@ const lazyTabs = {
   training: renderTrainingTab,
   'service-program': renderServiceProgramTab,
   tax: renderTaxTab,
+  surveys: renderSurveysTab,
   events: renderEventsTab,
   'small-groups': renderSmallGroupsTab,
   discipleship: renderDiscipleshipTab,
@@ -354,7 +358,7 @@ const TAB_KIND_MAP = {
 // department-relative tab correctly does. Before this existed, being
 // on Site Admin (or any of these) when a reload fired silently
 // bounced you back to Home/Dashboard.
-const GLOBAL_STANDALONE_TABS = new Set(['training', 'service-program', 'tax', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'streaming', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
+const GLOBAL_STANDALONE_TABS = new Set(['training', 'service-program', 'tax', 'surveys', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'streaming', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
 
 function resolveLandingTab(previousTabName, active, isChoir) {
   const mapping = TAB_KIND_MAP[previousTabName];
@@ -991,6 +995,7 @@ function buildQuickAccessItems() {
     { icon: '🎓', label: t('nav.training'), tab: 'training' },
     { icon: '📖', label: t('nav.serviceProgram'), tab: 'service-program' },
     { icon: '🧾', label: t('nav.tax'), tab: 'tax' },
+    { icon: '📝', label: t('nav.surveys'), tab: 'surveys' },
   );
   if (isMediaAdmin()) items.push({ icon: '🎟️', label: t('nav.events'), tab: 'events' }, { icon: '🖼️', label: t('nav.flyers'), tab: 'flyers' }, { icon: '🔴', label: t('nav.streaming'), tab: 'streaming' });
   if (hasAnyDeptLeadership()) items.push({ icon: '💰', label: t('nav.budget'), tab: 'budget' });
@@ -1292,7 +1297,7 @@ export function runSidebarTool(value) {
     createGuestOnboardingModal({
       supabase: effectiveSupabase,
       currentUserId,
-      scope: { type: 'department', departmentId: active.id },
+      scope: { type: 'department', departmentId: active.id, canAssign: ['admin', 'secretary', 'super_admin'].includes(active.role) },
     }).open();
   } else if (value === 'member-cases' && active) {
     createMemberCaseModal({
@@ -1674,7 +1679,7 @@ localStorage.removeItem('choir-hub-session-started-at');
 // since navigated to themselves.
 async function applyDeepLinkFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  if (!params.get('open')) return;
+  if (!params.get('open') && !params.get('panel')) return;
   await applyDeepLink(params);
   history.replaceState(null, '', window.location.pathname + window.location.hash);
 }
@@ -1685,7 +1690,8 @@ async function applyDeepLinkFromUrl() {
 // then scroll to that day or item and highlight it.
 async function applyDeepLink(params) {
   const openTab = params.get('open');
-  if (!openTab) return;
+  const panel = params.get('panel');
+  if (!openTab && !panel) return;
   // A course card on the church website links here with &course=<id>;
   // training.js opens that course (read once, then removed).
   const courseId = params.get('course');
@@ -1698,16 +1704,58 @@ async function applyDeepLink(params) {
   if (deptKey && getMyDepartments().some((d) => d.key === deptKey)) {
     await handleDepartmentSwitch(deptKey);
   }
+  if (openTab === 'surveys' && /^[0-9a-f-]{36}$/i.test(params.get('focus') || '')) {
+    focusSurvey(params.get('focus'));
+    loadedTabs.delete('surveys');
+    activateTab('surveys');
+    return;
+  }
   if (lazyTabs[openTab]) {
     // Force a fresh render so the item that changed is really there.
-    if (params.get('date') || params.get('focus')) loadedTabs.delete(openTab);
+    if (params.get('date') || params.get('focus') || panel) loadedTabs.delete(openTab);
     activateTab(openTab);
   }
   const date = params.get('date');
   const focus = params.get('focus');
+  if (panel) { openDeepLinkPanel(panel, { focus }); return; }
   if (/^\d{4}-\d{2}-\d{2}$/.test(date || '') || /^[0-9a-f-]{36}$/i.test(focus || '')) {
     focusDeepLinkTarget({ date, focus });
   }
+}
+
+// &panel=<name> from a notification (sql/196): opens the list where the
+// request is handled -- the prayer queue, pastor meeting requests, the
+// newcomer follow-up list, reimbursements -- or scrolls to a section of
+// the tab that just opened (data-deeplink="<name>": approvals, fund-requests).
+function openDeepLinkPanel(panel, { focus } = {}) {
+  const supabase = getEffectiveSupabase();
+  const focusId = /^[0-9a-f-]{36}$/i.test(focus || '') ? focus : null;
+  if (panel === 'prayer-queue') { createPrayerRequestQueueModal({ supabase }).open(); return; }
+  if (panel === 'pastor-meetings') { createPastorMeetingQueueModal({ supabase }).open(); return; }
+  if (panel === 'reimbursements') { createReimbursementInboxModal({ supabase, adminUserId: currentUserId }).open(); return; }
+  if (panel === 'guest-cases') {
+    const active = getActiveDepartment();
+    const pastoral = PASTORAL_TEAM_ROLES.includes(getGlobalRole()) && !isActingAsStandardUser();
+    createGuestOnboardingModal({
+      supabase,
+      currentUserId,
+      scope: pastoral || !active ? { type: 'pastoral' } : { type: 'department', departmentId: active.id, canAssign: ['admin', 'secretary', 'super_admin'].includes(active.role) },
+      focusId,
+    }).open();
+    return;
+  }
+  const started = Date.now();
+  const tick = () => {
+    const el = document.querySelector(`[data-deeplink="${CSS.escape(panel)}"]`);
+    if (el && el.offsetParent) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('ring-4', 'ring-amber-400', 'ring-offset-2', 'transition');
+      setTimeout(() => el.classList.remove('ring-4', 'ring-amber-400', 'ring-offset-2'), 4000);
+      return;
+    }
+    if (Date.now() - started < 6000) setTimeout(tick, 250);
+  };
+  setTimeout(tick, 300);
 }
 
 window.addEventListener('cop:open-link', (e) => {

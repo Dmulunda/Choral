@@ -33,6 +33,11 @@ const PREFERENCE_TYPES = [
   { type: 'tax_receipt_request', labelKey: 'notifications.type.taxReceiptRequest' },
   { type: 'schedule_posted', labelKey: 'notifications.type.schedulePosted' },
   { type: 'schedule_changed', labelKey: 'notifications.type.scheduleChanged' },
+  { type: 'prayer_request', labelKey: 'notifications.type.prayerRequest' },
+  { type: 'join_request', labelKey: 'notifications.type.joinRequest' },
+  { type: 'finance_request', labelKey: 'notifications.type.financeRequest' },
+  { type: 'request_update', labelKey: 'notifications.type.requestUpdate' },
+  { type: 'survey', labelKey: 'notifications.type.survey' },
   // Automatic reminders (sql/144). Email defaults ON for
   // these (the server treats "no saved preference" as email on), so the
   // checkbox default matches. Only listed once that migration is applied.
