@@ -61,6 +61,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
   let mineOnly = false;
   let pendingFocus = focusId;
   let peopleByDept = new Map(); // department id -> [{ id, full_name }] who can be put in charge
+  let adminAssignees = null; // every admin who can follow a visitor up (sql/197)
   const names = new Map();
   const openIds = new Set(); // details left open stay open after a reload
   // Lazily built on first use -- a guest case's captured name/email/
@@ -88,7 +89,8 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
         .is('removed_at', null)
         .is('graduated_at', null)
         .order('created_at', { ascending: false });
-      if (scope.type === 'department') {
+      // scope.all: a department admin looking at every visitor (sql/197).
+      if (scope.type === 'department' && !scope.all) {
         q = withFollowUp
           ? q.or(`assigned_department_id.eq.${scope.departmentId},assigned_to.eq.${currentUserId}`)
           : q.eq('assigned_department_id', scope.departmentId);
@@ -134,7 +136,15 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
     // wrote a note.
     const deptIds = [...new Set(rows.map((r) => r.assigned_department_id).filter(Boolean))];
     peopleByDept = new Map();
-    if (deptIds.length > 0) {
+    // Anyone can be given to any admin (pastoral team + every department
+    // admin, sql/197); members of the visitor's department are the fallback.
+    adminAssignees = null;
+    const { data: admins, error: adminsError } = await supabase.rpc('follow_up_assignees');
+    if (!adminsError && admins) {
+      adminAssignees = admins.map((a) => ({ id: a.id, full_name: a.full_name, departments: a.departments }));
+      admins.forEach((a) => names.set(a.id, a.full_name));
+    }
+    if (!adminAssignees && deptIds.length > 0) {
       const { data: members } = await supabase.from('department_memberships')
         .select('department_id, user_id, profiles!user_id ( full_name, removed_at )')
         .in('department_id', deptIds).eq('status', 'approved');
@@ -629,7 +639,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
   function buildOwnerPicker(row) {
     const wrap = document.createElement('div');
     wrap.className = 'mt-1';
-    const people = peopleByDept.get(row.assigned_department_id) || [];
+    const people = adminAssignees || peopleByDept.get(row.assigned_department_id) || [];
     // scope.canAssign is false for someone who only follows people up
     // (not a department leader): they see who is in charge, nothing more.
     const canAssign = scope.type === 'pastoral' || scope.canAssign !== false;
@@ -640,7 +650,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
     const select = document.createElement('select');
     select.className = `border rounded-lg px-2 py-1 text-xs max-w-[11rem] ${row.assigned_to ? 'border-slate-300' : 'border-rose-300 bg-rose-50'}`;
     select.innerHTML = `<option value="">👤 ${escapeHtml(t('guestHub.nobodyInCharge'))}</option>`
-      + people.map((p) => `<option value="${p.id}" ${p.id === row.assigned_to ? 'selected' : ''}>${escapeHtml(p.full_name || '—')}${p.id === currentUserId ? ` (${escapeHtml(t('guestHub.me'))})` : ''}</option>`).join('');
+      + people.map((p) => `<option value="${p.id}" ${p.id === row.assigned_to ? 'selected' : ''}>${escapeHtml(p.full_name || '—')}${p.id === currentUserId ? ` (${escapeHtml(t('guestHub.me'))})` : ''}${p.departments ? ` · ${escapeHtml(p.departments)}` : ''}</option>`).join('');
     if (row.assigned_to && !people.some((p) => p.id === row.assigned_to)) {
       select.insertAdjacentHTML('beforeend', `<option value="${row.assigned_to}" selected>${escapeHtml(names.get(row.assigned_to) || '—')}</option>`);
     }

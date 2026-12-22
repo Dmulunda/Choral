@@ -1297,7 +1297,7 @@ export function runSidebarTool(value) {
     createGuestOnboardingModal({
       supabase: effectiveSupabase,
       currentUserId,
-      scope: { type: 'department', departmentId: active.id, canAssign: ['admin', 'secretary', 'super_admin'].includes(active.role) },
+      scope: { type: 'department', departmentId: active.id, all: isAnyDeptAdmin(), canAssign: true },
     }).open();
   } else if (value === 'member-cases' && active) {
     createMemberCaseModal({
@@ -1727,6 +1727,10 @@ async function applyDeepLink(params) {
 // request is handled -- the prayer queue, pastor meeting requests, the
 // newcomer follow-up list, reimbursements -- or scrolls to a section of
 // the tab that just opened (data-deeplink="<name>": approvals, fund-requests).
+function isAnyDeptAdmin() {
+  return ['admin', 'super_admin'].includes(getActiveDepartment()?.role) || getMyDepartments().some((d) => d.role === 'admin');
+}
+
 function openDeepLinkPanel(panel, { focus } = {}) {
   const supabase = getEffectiveSupabase();
   const focusId = /^[0-9a-f-]{36}$/i.test(focus || '') ? focus : null;
@@ -1739,7 +1743,9 @@ function openDeepLinkPanel(panel, { focus } = {}) {
     createGuestOnboardingModal({
       supabase,
       currentUserId,
-      scope: pastoral || !active ? { type: 'pastoral' } : { type: 'department', departmentId: active.id, canAssign: ['admin', 'secretary', 'super_admin'].includes(active.role) },
+      // Department admins see every visitor (sql/197); a member who is
+      // only in charge of some sees just those.
+      scope: pastoral || !active ? { type: 'pastoral' } : { type: 'department', departmentId: active.id, all: isAnyDeptAdmin(), canAssign: isAnyDeptAdmin() || ['secretary'].includes(active.role) },
       focusId,
     }).open();
     return;
