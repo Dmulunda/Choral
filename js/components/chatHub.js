@@ -696,10 +696,11 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
     // beside it. While typing, the mic hides (WhatsApp-style) to give the
     // text more room.
     const micBtn = wrap.querySelector('[data-mic]');
+    const canRecord = !!(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
     const fitText = () => {
       text.style.height = 'auto';
       text.style.height = `${Math.min(text.scrollHeight, 128)}px`;
-      micBtn.classList.toggle('hidden', text.value.trim().length > 0);
+      micBtn.classList.toggle('hidden', text.value.trim().length > 0 || !canRecord);
     };
     text.addEventListener('input', fitText);
     text.addEventListener('focus', () => setTimeout(() => wrap.scrollIntoView({ block: 'end' }), 250));
@@ -766,8 +767,7 @@ export function createChatHub({ supabase, currentUserId, onChange, openLegacyInb
       }
     }
 
-    // Voice notes
-    const micBtn = wrap.querySelector('[data-mic]');
+    // Voice notes (micBtn is declared above, with the text box)
     const normal = wrap.querySelector('[data-normal]');
     const recBar = wrap.querySelector('[data-recording]');
     const recTime = wrap.querySelector('[data-rec-time]');
