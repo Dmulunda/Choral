@@ -151,7 +151,7 @@ export async function renderDeptDashboardTab() {
     qrBtn.addEventListener('click', () => qrModal.open());
   }
 
-  if (active.key === 'intercession' && canManageDept) {
+  if (active.key === 'intercession' && canManageDept && !active.restricted) {
     const prayerRequestsBtn = document.createElement('button');
     prayerRequestsBtn.type = 'button';
     prayerRequestsBtn.className = 'px-3 py-2 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 hover:border-indigo-200 hover:text-indigo-600 whitespace-nowrap';

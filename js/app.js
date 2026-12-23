@@ -25,6 +25,8 @@ import { renderTrainingTab } from './training.js';
 import { renderServiceProgramTab } from './serviceProgram.js';
 import { renderTaxTab } from './taxPage.js';
 import { renderSurveysTab, focusSurvey } from './surveysPage.js';
+import { renderMyTasksTab, refreshMyTasksBadge } from './myTasksPage.js';
+import { createDepartmentSettingsModal } from './components/departmentSettingsModal.js';
 import { renderEventsTab } from './eventsPage.js';
 import { renderSmallGroupsTab } from './smallGroupsPage.js';
 import { renderDiscipleshipTab } from './discipleshipPage.js';
@@ -154,6 +156,7 @@ const lazyTabs = {
   'service-program': renderServiceProgramTab,
   tax: renderTaxTab,
   surveys: renderSurveysTab,
+  'my-tasks': renderMyTasksTab,
   events: renderEventsTab,
   'small-groups': renderSmallGroupsTab,
   discipleship: renderDiscipleshipTab,
@@ -358,7 +361,7 @@ const TAB_KIND_MAP = {
 // department-relative tab correctly does. Before this existed, being
 // on Site Admin (or any of these) when a reload fired silently
 // bounced you back to Home/Dashboard.
-const GLOBAL_STANDALONE_TABS = new Set(['training', 'service-program', 'tax', 'surveys', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'streaming', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
+const GLOBAL_STANDALONE_TABS = new Set(['my-tasks', 'training', 'service-program', 'tax', 'surveys', 'pastor-meetings', 'site-admin', 'events', 'flyers', 'streaming', 'pastoral-dashboard', 'small-groups', 'calendar', 'discipleship', 'insights', 'sermons', 'documents', 'visits', 'inventory']);
 
 function resolveLandingTab(previousTabName, active, isChoir) {
   const mapping = TAB_KIND_MAP[previousTabName];
@@ -597,7 +600,13 @@ function nestDepartmentPages(activeKey) {
   wrap.className = 'dept-subnav';
   deptNavGroups.forEach((g) => wrap.appendChild(g));
   row.after(wrap);
+  // The active ministry's pages fold away (tap the ministry again);
+  // a small arrow shows which way.
+  wrap.classList.toggle('hidden', deptSubnavCollapsed);
+  row.setAttribute('aria-expanded', String(!deptSubnavCollapsed));
+  row.insertAdjacentHTML('beforeend', `<span data-subnav-chevron class="ml-auto text-slate-400 text-xs transition-transform ${deptSubnavCollapsed ? '-rotate-90' : ''}" aria-hidden="true">▾</span>`);
 }
+let deptSubnavCollapsed = false;
 
 function populateDepartmentSwitcher() {
   deptNavGroups.forEach((g) => deptNavAnchor.parentNode.insertBefore(g, deptNavAnchor.nextSibling));
@@ -640,6 +649,16 @@ let landOnDepartmentHome = false;
 departmentSwitcherListEl.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-dept-key]');
   if (!btn) return;
+  // Tapping the ministry that is already open only folds/unfolds its
+  // pages -- it no longer reloads or switches anything.
+  if (btn.dataset.deptKey === getActiveDepartment()?.key && btn.nextElementSibling?.classList.contains('dept-subnav')) {
+    deptSubnavCollapsed = !deptSubnavCollapsed;
+    btn.nextElementSibling.classList.toggle('hidden', deptSubnavCollapsed);
+    btn.setAttribute('aria-expanded', String(!deptSubnavCollapsed));
+    btn.querySelector('[data-subnav-chevron]')?.classList.toggle('-rotate-90', deptSubnavCollapsed);
+    return;
+  }
+  deptSubnavCollapsed = false;
   landOnDepartmentHome = true;
   handleDepartmentSwitch(btn.dataset.deptKey).finally(() => { landOnDepartmentHome = false; });
 });
@@ -994,6 +1013,7 @@ function buildQuickAccessItems() {
   items.push(
     { icon: '🎓', label: t('nav.training'), tab: 'training' },
     { icon: '📖', label: t('nav.serviceProgram'), tab: 'service-program' },
+    { icon: '📌', label: t('nav.myTasks'), tab: 'my-tasks' },
     { icon: '🧾', label: t('nav.tax'), tab: 'tax' },
     { icon: '📝', label: t('nav.surveys'), tab: 'surveys' },
   );
@@ -1172,6 +1192,7 @@ function updateSidebarToolsSelect() {
       // see sql/042 and sql/043's RLS — so any department admin gets
       // these, not just the pastoral team's oversight hubs.
       if (active.role === 'admin' || active.role === 'super_admin') {
+        options.push({ value: 'department-settings', label: `⚙️ ${t('deptSettings.title')}` });
         options.push({ value: 'guest-cases', label: t('sidebar.guestCases') });
         options.push({ value: 'member-cases', label: t('sidebar.memberCases') });
       }
@@ -1292,6 +1313,17 @@ export function runSidebarTool(value) {
       canEdit: active.role === 'admin' || active.role === 'super_admin',
       currentUserId,
       title: t('monthlyReport.titleFor', { department: departmentLabel(active.key) }),
+    }).open();
+  } else if (value === 'department-settings' && active) {
+    createDepartmentSettingsModal({
+      supabase: effectiveSupabase,
+      department: active,
+      currentUserId,
+      onSaved: async () => {
+        await loadLabelOverrides();
+        populateDepartmentSwitcher();
+        applyStaticTranslations();
+      },
     }).open();
   } else if (value === 'guest-cases' && active) {
     createGuestOnboardingModal({
@@ -1886,6 +1918,8 @@ async function showApp(session, { isFreshSignIn = false } = {}) {
   populateDepartmentSwitcher();
   applyActiveDepartment();
   await applyDeepLinkFromUrl();
+  // Count of things given to me (My tasks, sql/199) on the menu.
+  refreshMyTasksBadge().catch(() => {});
   updateRoleSwitcherUI();
   updateViewAsUI();
   updatePreviewAsMemberUI();
