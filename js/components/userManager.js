@@ -30,8 +30,8 @@ const DELETION_GRACE_DAYS = 60;
 
 const VOICE_PARTS = ['Leader', 'Soprano', 'Alto', 'Tenor', 'Pianist', 'Bassist', 'Guitarist', 'Drummer'];
 const MEDIA_TECH_ROLES = ['stream_operator', 'sound_operator', 'media_inventory', 'camera_operator', 'slides_operator', 'video_content_creator', 'photo_editor'];
-// 'leader' (sql/199) is stored as role admin + hide_sensitive: every admin
-// right in the department, but no prayer requests.
+// 'leader' (sql/199, sql/200) is stored as role admin + hide_sensitive:
+// every admin right in the department, prayer requests included for Intercession.
 const DEPARTMENT_ROLES = ['member', 'secretary', 'leader', 'admin'];
 
 export function renderUserManager(container, { supabase, scope, currentUserId }) {
