@@ -15,7 +15,7 @@ const referenceEl = document.getElementById('reference');
 const imageEl = document.getElementById('image-slide');
 const videoContainerEl = document.getElementById('video-container');
 const idleEl = document.getElementById('idle');
-const exitFullscreenBtn = document.getElementById('exit-fullscreen-btn');
+const imageFillEl = document.getElementById('image-fill');
 const countdownContainerEl = document.getElementById('countdown-container');
 const countdownTextEl = document.getElementById('countdown-text');
 const countdownClockEl = document.getElementById('countdown-clock');
@@ -59,20 +59,28 @@ enterFullscreen();
 // with this window (dragging it onto the projector, or just clicking
 // anywhere) carries its own fresh activation, so this quietly finishes
 // the job without needing a dedicated "click here" control.
+// The screen stays full screen: there is no exit button on it, and a
+// click anywhere puts it back if the browser left full screen.
 document.addEventListener('pointerdown', () => {
   if (!document.fullscreenElement) enterFullscreen();
-}, { once: true });
-exitFullscreenBtn.addEventListener('click', () => document.exitFullscreen?.());
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+// Esc is locked while full screen (Chrome/Edge): a quick press does
+// nothing; only holding Esc ~2 s leaves, which no page can block.
+// Leaving normally goes through the control panel ("Exit full screen").
 document.addEventListener('fullscreenchange', () => {
-  document.body.classList.toggle('is-fullscreen', !!document.fullscreenElement);
+  const on = !!document.fullscreenElement;
+  document.body.classList.toggle('is-fullscreen', on);
+  if (on) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+  else navigator.keyboard?.unlock?.();
   showControlsBriefly();
 });
+function leaveFullscreen() {
+  navigator.keyboard?.unlock?.();
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
 
-// The exit button/cursor only auto-hide after the mouse has been
-// still for a bit (video-player style) — never permanently, so
-// there's always a way back out just by moving the mouse. Esc also
-// exits fullscreen on its own (that's the browser's doing, not this
-// page's), but not everyone remembers that, hence the visible button.
+// The mouse pointer hides after a few seconds without moving.
 let controlsIdleTimer = null;
 function showControlsBriefly() {
   document.body.classList.remove('controls-idle');
@@ -177,6 +185,8 @@ function hideAllContent() {
   stopCountdown();
   presentationSlideEl.style.display = 'none';
   presentationSlideEl.style.backgroundColor = '';
+  imageFillEl.style.display = 'none';
+  imageFillEl.style.backgroundImage = '';
   presentationSlideEl.innerHTML = '';
   if (currentPresentationObjectUrl) { URL.revokeObjectURL(currentPresentationObjectUrl); currentPresentationObjectUrl = null; }
 }
@@ -205,6 +215,11 @@ function showText(payload) {
   fitLinesToContainer();
 }
 
+function showImageFill(url) {
+  imageFillEl.style.backgroundImage = `url("${url}")`;
+  imageFillEl.style.display = 'block';
+}
+
 function showImage(payload) {
   hideAllContent();
   idleEl.style.display = 'none';
@@ -212,6 +227,7 @@ function showImage(payload) {
   currentImageObjectUrl = URL.createObjectURL(payload.blob);
   imageEl.src = currentImageObjectUrl;
   imageEl.style.display = 'block';
+  showImageFill(currentImageObjectUrl);
   applyBackdrop();
 }
 
@@ -354,6 +370,7 @@ function showPresentation(payload) {
   if (payload.backgroundBlob) {
     currentPresentationObjectUrl = URL.createObjectURL(payload.backgroundBlob);
     presentationSlideEl.innerHTML = `<img src="${currentPresentationObjectUrl}" alt="" />`;
+    showImageFill(currentPresentationObjectUrl);
   } else {
     // The slide's own chosen background is a deliberate per-slide
     // authoring choice -- it wins over the category's theme, same as
@@ -400,6 +417,8 @@ const channel = createProjectionChannel();
 channel.onmessage = (e) => {
   const data = e.data;
   if (!data) return;
+  if (data.event === 'exit-fullscreen') { leaveFullscreen(); return; }
+  if (data.event === 'close-screen') { leaveFullscreen(); window.close(); return; }
   if (data.event === 'show') show(data.payload);
   else if (data.event === 'backdrop') setBackdrop(data.blob);
   else if (data.event === 'theme') {
