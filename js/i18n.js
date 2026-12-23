@@ -390,6 +390,8 @@ const TRANSLATIONS = {
     'prayerRequest.filterNamed': 'Named',
     'prayerRequest.assignTo': 'Assign to',
     'prayerRequest.unassigned': 'Unassigned',
+    'prayerRequest.groupPastoral': 'Pastoral team',
+    'prayerRequest.groupIntercessors': 'Intercessors',
 
     'memberRegistration.title': 'Member Registration',
     'memberRegistration.linkTitle': 'Member Registration Link',
@@ -4389,6 +4391,8 @@ const TRANSLATIONS = {
     'prayerRequest.filterNamed': 'Nommées',
     'prayerRequest.assignTo': 'Assigner à',
     'prayerRequest.unassigned': 'Non assigné',
+    'prayerRequest.groupPastoral': 'Équipe pastorale',
+    'prayerRequest.groupIntercessors': 'Intercesseurs',
 
     'memberRegistration.title': 'Inscription des membres',
     'memberRegistration.linkTitle': "Lien d'inscription des membres",
