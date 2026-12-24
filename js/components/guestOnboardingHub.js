@@ -85,7 +85,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
     const leadsQuery = (withFollowUp) => {
       let q = supabase
         .from('guest_follow_ups')
-        .select(withFollowUp ? `${BASE_COLS}, assigned_to, assigned_at, last_contact_at, contact_count` : BASE_COLS)
+        .select(withFollowUp ? `${BASE_COLS}, assigned_to, assigned_at, last_contact_at, contact_count, urgency` : BASE_COLS)
         .is('removed_at', null)
         .is('graduated_at', null)
         .order('created_at', { ascending: false });
@@ -104,7 +104,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
     // follow-up ones yet (sql/196 not applied).
     const loadLeads = async () => {
       const first = await leadsQuery(true);
-      return first.error && /assigned_to|last_contact_at|contact_count|assigned_at/.test(first.error.message) ? leadsQuery(false) : first;
+      return first.error && /assigned_to|last_contact_at|contact_count|assigned_at|urgency/.test(first.error.message) ? leadsQuery(false) : first;
     };
 
     const [{ data: depts }, { data: leads, error: leadsError }, unassignedResult] = await Promise.all([
@@ -242,8 +242,11 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
     let displayRows = followUpOnly ? rows.filter((r) => r.id !== null && !r.follow_up_completed_at) : rows;
     if (mineOnly) displayRows = displayRows.filter((r) => r.assigned_to === currentUserId);
     // Most urgent first: never contacted (oldest first), then the rest.
+    // Very urgent, then urgent newcomers not yet contacted (sql/202) on top.
     const urgency = (r) => {
       if (r.id === null || r.follow_up_completed_at) return 1e9;
+      if (!r.last_contact_at && r.urgency === 'very_urgent') return -3e6 - daysSince(r.created_at);
+      if (!r.last_contact_at && r.urgency === 'urgent') return -2e6 - daysSince(r.created_at);
       if (!r.last_contact_at) return -daysSince(r.created_at) - 1000;
       return -daysSince(r.last_contact_at);
     };
@@ -295,7 +298,7 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
           if (row.id) { if (nowHidden) openIds.delete(row.id); else openIds.add(row.id); }
         });
         nameCell.appendChild(nameBtn);
-        if (isGuestLead) nameCell.insertAdjacentHTML('beforeend', dueBadge(row));
+        if (isGuestLead) nameCell.insertAdjacentHTML('beforeend', urgencyBadge(row) + dueBadge(row));
       } else {
         nameCell.className += ' text-slate-800';
         nameCell.textContent = row.full_name;
@@ -626,6 +629,14 @@ export function renderGuestOnboardingHub(container, { supabase, currentUserId, s
       changes.graduated_by = currentUserId;
     }
     await updateLeadFields(row, changes);
+  }
+
+  // Lives in Ottawa/Gatineau with no church (urgent); plus a prayer
+  // request and wanting a pastor (very urgent) -- sql/202.
+  function urgencyBadge(row) {
+    if (!row.urgency) return '';
+    const very = row.urgency === 'very_urgent';
+    return `<div class="mt-1"><span class="inline-block text-[11px] font-bold rounded px-1.5 py-0.5 ${very ? 'bg-rose-600 text-white' : 'bg-rose-100 text-rose-700'}" title="${escapeHtml(t(very ? 'guestHub.urgency.veryHint' : 'guestHub.urgency.urgentHint'))}">${very ? '🚨' : '🔴'} ${escapeHtml(t(very ? 'guestHub.urgency.very' : 'guestHub.urgency.urgent'))}</span></div>`;
   }
 
   function dueBadge(row) {

@@ -207,7 +207,7 @@ export function renderPrayerRequestQueue(container, { supabase }) {
     const filter = sourceFilterEl.value;
     const filtered = rows.filter((row) => {
       if (filter === 'all') return true;
-      const anonymous = row.source === 'public_link' ? row.is_anonymous : !row.requester?.full_name;
+      const anonymous = row.source === 'public_link' ? row.is_anonymous : row.source === 'newcomer' ? false : !row.requester?.full_name;
       return filter === 'anonymous' ? anonymous : !anonymous;
     });
 
@@ -221,6 +221,10 @@ export function renderPrayerRequestQueue(container, { supabase }) {
   }
 
   function submitterName(row) {
+    // From the newcomer check-in form (sql/202).
+    if (row.source === 'newcomer') {
+      return `${escapeHtml(row.name || '—')} <span class="text-[11px] font-semibold rounded px-1.5 py-0.5 bg-amber-100 text-amber-800">${escapeHtml(t('prayerRequest.newcomer'))}</span>${/URGENT/.test(row.admin_note || '') ? ` <span class="text-[11px] font-bold rounded px-1.5 py-0.5 bg-rose-100 text-rose-700">${/VERY/.test(row.admin_note) ? '🚨' : '🔴'} URGENT</span>` : ''}`;
+    }
     if (row.source === 'public_link') {
       return row.is_anonymous
         ? `<span class="italic text-slate-400">${t('prayerRequest.anonymousSubmitter')}</span>`
@@ -235,7 +239,7 @@ export function renderPrayerRequestQueue(container, { supabase }) {
     const el = document.createElement('div');
     el.className = 'border border-slate-200 rounded-lg p-3';
     const contactBits = [];
-    if (row.source === 'public_link' && !row.is_anonymous) {
+    if ((row.source === 'public_link' && !row.is_anonymous) || row.source === 'newcomer') {
       if (row.phone) contactBits.push(escapeHtml(row.phone));
       if (row.email) contactBits.push(escapeHtml(row.email));
       if (row.wants_contact) contactBits.push(`<span class="text-indigo-600 font-medium">${t('prayerRequest.wantsContact')}</span>`);

@@ -390,6 +390,11 @@ const TRANSLATIONS = {
     'prayerRequest.filterNamed': 'Named',
     'prayerRequest.assignTo': 'Assign to',
     'prayerRequest.unassigned': 'Unassigned',
+    'prayerRequest.newcomer': 'Newcomer',
+    'guestHub.urgency.urgent': 'Urgent',
+    'guestHub.urgency.very': 'Very urgent',
+    'guestHub.urgency.urgentHint': 'Lives in Ottawa/Gatineau and has no church yet',
+    'guestHub.urgency.veryHint': 'Lives in Ottawa/Gatineau, no church yet, has a prayer request and wants to meet a pastor',
     'prayerRequest.groupPastoral': 'Pastoral team',
     'prayerRequest.groupIntercessors': 'Intercessors',
 
@@ -4396,6 +4401,11 @@ const TRANSLATIONS = {
     'prayerRequest.filterNamed': 'Nommées',
     'prayerRequest.assignTo': 'Assigner à',
     'prayerRequest.unassigned': 'Non assigné',
+    'prayerRequest.newcomer': 'Nouveau',
+    'guestHub.urgency.urgent': 'Urgent',
+    'guestHub.urgency.very': 'Très urgent',
+    'guestHub.urgency.urgentHint': 'Habite Ottawa/Gatineau et n’a pas encore d’église',
+    'guestHub.urgency.veryHint': 'Habite Ottawa/Gatineau, sans église, demande de prière et veut voir un pasteur',
     'prayerRequest.groupPastoral': 'Équipe pastorale',
     'prayerRequest.groupIntercessors': 'Intercesseurs',
 
