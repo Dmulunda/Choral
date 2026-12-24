@@ -51,6 +51,10 @@
     [data-reveal] { opacity: 0; transition: opacity .7s ease, transform .7s ease; }
     [data-reveal].is-in { opacity: 1 !important; transform: none !important; }
     .fade-swap { transition: opacity .65s ease; }
+    /* Menu links don't fit on one line (js/site.js fitNav): use the menu button. */
+    .nav-compact [data-el="nav-links"] { display: none !important; }
+    .nav-compact [data-action="menu"] { display: block !important; }
+    .nav-compact [data-el="mobile-menu"] { display: block !important; }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       .vpd-live-slow-pulse { animation: none; }

@@ -243,7 +243,7 @@ function header() {
   return `<nav data-el="nav" class="fixed top-0 left-0 right-0 z-50 transition-all duration-500 text-[#061633]" style="background: linear-gradient(to bottom, rgba(11,31,58,0.7), transparent); backdrop-filter: none;">
     <div class="w-full px-5 sm:px-8 lg:px-8 xl:px-10 2xl:px-14"><div class="flex items-center justify-between gap-4 xl:gap-6 h-[52px] sm:h-[60px] lg:h-[72px]">
       <button type="button" data-nav="top" aria-label="VPD Ottawa" class="flex items-start flex-shrink-0 pt-1"><img src="${img(C.hero.logo)}" alt="Communauté La Voix de la Puissance Divine Ottawa" class="h-[36px] sm:h-[44px] lg:h-[54px] xl:h-[58px] w-auto object-contain"></button>
-      <div class="hidden xl:flex flex-1 items-center justify-center gap-1 xl:gap-2 min-w-0">${t.nav.map(([id, label]) => `<button type="button" data-nav="${id}" class="text-white/75 hover:text-white transition-colors px-2.5 xl:px-3 py-2 text-sm xl:text-[15px] font-medium rounded-lg hover:bg-white/8 whitespace-nowrap">${esc(label)}</button>`).join('')}</div>
+      <div data-el="nav-links" class="hidden xl:flex flex-1 items-center justify-center gap-1 xl:gap-2 min-w-0">${t.nav.map(([id, label]) => `<button type="button" data-nav="${id}" class="text-white/75 hover:text-white transition-colors px-2.5 xl:px-3 py-2 text-sm xl:text-[15px] font-medium rounded-lg hover:bg-white/8 whitespace-nowrap">${esc(label)}</button>`).join('')}</div>
       <div class="flex items-center gap-2 sm:gap-3 xl:gap-4 flex-shrink-0">
         ${langPill(false)}
         <a href="${LINKS.booking}" class="hidden sm:block flex-shrink-0"><span class="inline-flex items-center justify-center px-4 sm:px-5 xl:px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-300 hover:brightness-110 hover:shadow-[0_0_16px_rgba(212,175,55,0.4)] whitespace-nowrap min-w-[170px]" style="${goldBtn}">${esc(t.book)}</span></a>
@@ -788,6 +788,7 @@ function render() {
   root.innerHTML = `<div class="min-h-screen"><div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${events()}${upcoming()}${messages()}${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${membership()}${contact()}</main>${footer()}</div><div data-slot="popup">${popup()}</div><div data-slot="tax-form">${taxForm()}</div><div data-slot="chat">${chatWidget()}</div><button type="button" data-action="top" aria-label="${lang === 'fr' ? 'Haut de page' : 'Back to top'}" class="fixed bottom-8 right-8 w-12 h-12 bg-gold rounded-full flex items-center justify-center shadow-lg hover:shadow-xl hover:bg-gold-light transition-all z-40 opacity-0 scale-0">${icon('arrow-up', 'w-6 h-6 text-royal-900')}</button>${previewNotice()}`;
   if (y) window.scrollTo(0, y);
   onScroll();
+  fitNav();
   wire(root);
   addPencils(root);
   initMap();
@@ -841,7 +842,7 @@ function redraw(slot) {
   const el = document.querySelector(`[data-slot="${slot}"]`);
   if (!el) return;
   el.innerHTML = SLOTS[slot]();
-  if (slot === 'header') onScroll();
+  if (slot === 'header') { onScroll(); fitNav(); }
   wire(el);
 }
 
@@ -965,6 +966,21 @@ function wire(scope) {
   });
 }
 
+// The menu links sit on one line only when they all fit between the
+// logo and the buttons; otherwise the menu button (☰) is used, as on a
+// phone, so the links never cover the logo or the FR/EN switch.
+function fitNav() {
+  const nav = document.querySelector('[data-el="nav"]');
+  const links = nav?.querySelector('[data-el="nav-links"]');
+  if (!links) return;
+  nav.classList.remove('nav-compact');
+  if (getComputedStyle(links).display === 'none') return; // phone/tablet: already the menu button
+  const gap = parseFloat(getComputedStyle(links).columnGap) || 0;
+  const items = [...links.children];
+  const need = items.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + gap * Math.max(0, items.length - 1);
+  nav.classList.toggle('nav-compact', need > links.clientWidth - 8);
+}
+
 // Header turns solid navy after 60 px; back-to-top shows after 300 px.
 function onScroll() {
   const nav = document.querySelector('[data-el="nav"]');
@@ -1041,6 +1057,8 @@ async function main() {
     if (taxFormOpen) { taxFormOpen = false; redraw('tax-form'); }
   });
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', fitNav);
+  document.fonts?.ready?.then(fitNav);
   render();
   Object.keys(SLIDE_SETS).forEach(restartTimer);
   // The welcome box opens shortly after the page, as on the old site.
