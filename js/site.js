@@ -92,8 +92,8 @@ const PILLAR_ICONS = ['music', 'flame', 'book-open', 'users', 'heart'];
 
 const T = {
   fr: {
-    nav: [['about', 'Notre Église'], ['events', 'Programmes'], ['messages', 'Messages'], ['membership', 'Cours'], ['leaders', 'Leadership'], ['books', 'Livres'], ['donate', 'Dons'], ['contact', 'Contact']],
-    footNav: [['about', 'Notre Église'], ['events', 'Programmes'], ['annonces', 'Annonces'], ['messages', 'Nos Messages'], ['live', 'Live YouTube'], ['oeuvres', 'Œuvres communautaires'], ['leaders', 'Leadership'], ['books', 'Livres'], ['donate', 'Dons'], ['contact', 'Contact']],
+    nav: [['about', 'Notre Église'], ['events', 'Programmes'], ['messages', 'Messages'], ['membership', 'Cours'], ['leaders', 'Leadership'], ['books', 'Livres'], ['donate', 'Dons'], ['testimonies', 'Témoignages'], ['contact', 'Contact']],
+    footNav: [['about', 'Notre Église'], ['events', 'Programmes'], ['annonces', 'Annonces'], ['messages', 'Nos Messages'], ['live', 'Live YouTube'], ['oeuvres', 'Œuvres communautaires'], ['leaders', 'Leadership'], ['books', 'Livres'], ['donate', 'Dons'], ['testimonies', 'Mur des témoignages'], ['contact', 'Contact']],
     book: 'Prendre Rendez-vous', ytChannel: 'Chaîne YouTube', ytShort: 'YouTube', weLive: 'Nous sommes live', liveShort: 'Live', signin: 'Connexion', myApp: 'Mon espace', planVisit: 'Planifier ma Venue',
     heroKicker: 'Ottawa, Canada', heroBook: 'Prendre Rendez-Vous avec le Pasteur', heroPrayer: 'Demande de prière',
     aboutKicker: 'Bienvenue chez vous', memberTitle: 'Devenir membre de la VPD', memberText: 'Enregistrez-vous ici pour devenir membre de la VPD Ottawa.', memberBtn: 'Devenir membre',
@@ -118,6 +118,10 @@ const T = {
     },
     copied: 'Copié !',
     visitKicker: 'Première visit', memKicker: 'votre Parcours', memBtn: 'Inscrivez-vous à nos cours', taughtBy: 'Dispensé par', enroll: 'Inscrivez-vous maintenant',
+    tmKicker: 'Ce que Dieu a fait', tmTitle: 'Mur des témoignages', tmSub: 'Partagez ce que Dieu a fait dans votre vie, avec votre nom ou de façon anonyme. Votre témoignage peut fortifier la foi de quelqu’un.',
+    tmShare: 'Partager mon témoignage', tmBody: 'Votre témoignage', tmBodyPh: 'Racontez ce que Dieu a fait…', tmName: 'Votre nom', tmNamePh: 'Prénom ou nom (facultatif)', tmAnon: 'Rester anonyme', tmSend: 'Publier mon témoignage', tmSending: 'Envoi…',
+    tmThanks: 'Merci ! Votre témoignage est publié sur le mur.', tmNone: 'Soyez le premier à partager un témoignage.', tmAnonymous: 'Anonyme', tmMore: 'Voir plus de témoignages', tmLess: 'Voir moins', tmCancel: 'Annuler',
+    tmHide: 'Masquer', tmShow: 'Afficher', tmHidden: 'Masqué (visible seulement par les responsables)', tmMonth: 'Reçus par mois', tmTooShort: 'Écrivez quelques mots de plus.',
     contactKicker: 'Nous Rejoindre', hoursTitle: 'Horaires de Culte',
     reqTitle: 'Contact et requêtes', reqText: 'Partagez votre demande avec nous. Nous prierons avec vous.', reqPrayer: 'Faire une demande de prière', reqBook: 'Prendre rendez-vous avec le pasteur',
     fNav: 'Navigation', fContact: 'Contact', fHours: 'Horaires', scan: 'Scannez pour visiter le site', qrAlt: 'QR code du site VPD Ottawa',
@@ -127,8 +131,8 @@ const T = {
     previewOn: 'Aperçu : ce site est en ligne. Les visiteurs le voient.', previewOff: "Aperçu : ce site est hors ligne. Les visiteurs voient encore la page d'accueil invité. Mettez-le en ligne dans Logo et infos de l'église.",
   },
   en: {
-    nav: [['about', 'Our Church'], ['events', 'Programs'], ['messages', 'Messages'], ['membership', 'Courses'], ['leaders', 'Leadership'], ['books', 'Books'], ['donate', 'Give'], ['contact', 'Contact']],
-    footNav: [['about', 'Our Church'], ['events', 'Programs'], ['annonces', 'Announcements'], ['messages', 'Our Messages'], ['live', 'YouTube Live'], ['oeuvres', 'Community Outreach'], ['leaders', 'Leadership'], ['books', 'Books'], ['donate', 'Give'], ['contact', 'Contact']],
+    nav: [['about', 'Our Church'], ['events', 'Programs'], ['messages', 'Messages'], ['membership', 'Courses'], ['leaders', 'Leadership'], ['books', 'Books'], ['donate', 'Give'], ['testimonies', 'Testimonies'], ['contact', 'Contact']],
+    footNav: [['about', 'Our Church'], ['events', 'Programs'], ['annonces', 'Announcements'], ['messages', 'Our Messages'], ['live', 'YouTube Live'], ['oeuvres', 'Community Outreach'], ['leaders', 'Leadership'], ['books', 'Books'], ['donate', 'Give'], ['testimonies', 'Testimonies wall'], ['contact', 'Contact']],
     book: 'Book Appointment', ytChannel: 'YouTube Channel', ytShort: 'YouTube', weLive: 'We are live', liveShort: 'Live', signin: 'Sign in', myApp: 'My app', planVisit: 'Plan My Visit',
     heroKicker: 'Ottawa, Canada', heroBook: 'Book an Appointment with the Pastor', heroPrayer: 'Prayer Request',
     aboutKicker: 'Welcome home', memberTitle: 'Become a VPD member', memberText: 'Register here to become a member of VPD Ottawa.', memberBtn: 'Become a member',
@@ -153,6 +157,10 @@ const T = {
     },
     copied: 'Copied!',
     visitKicker: 'First visit', memKicker: 'Your Journey', memBtn: 'Sign up for our courses', taughtBy: 'Taught by', enroll: 'Sign up now',
+    tmKicker: 'What God has done', tmTitle: 'Testimonies wall', tmSub: 'Share what God has done in your life, with your name or anonymously. Your testimony can strengthen someone’s faith.',
+    tmShare: 'Share my testimony', tmBody: 'Your testimony', tmBodyPh: 'Tell what God has done…', tmName: 'Your name', tmNamePh: 'First name or name (optional)', tmAnon: 'Stay anonymous', tmSend: 'Post my testimony', tmSending: 'Sending…',
+    tmThanks: 'Thank you! Your testimony is now on the wall.', tmNone: 'Be the first to share a testimony.', tmAnonymous: 'Anonymous', tmMore: 'See more testimonies', tmLess: 'See less', tmCancel: 'Cancel',
+    tmHide: 'Hide', tmShow: 'Show', tmHidden: 'Hidden (only leaders see it)', tmMonth: 'Received per month', tmTooShort: 'Please write a few more words.',
     contactKicker: 'Join Us', hoursTitle: 'Service Times',
     reqTitle: 'Contact and requests', reqText: 'Share your request with us. We will pray with you.', reqPrayer: 'Send a prayer request', reqBook: 'Book an appointment with the pastor',
     fNav: 'Navigation', fContact: 'Contact', fHours: 'Hours', scan: 'Scan to visit the site', qrAlt: 'VPD Ottawa website QR code',
@@ -706,6 +714,91 @@ function chatWidget() {
 // are pointed to the app's Tax tab; anyone can send the form, handled by
 // the tax-receipt-request function (emails the receipt when it is ready,
 // otherwise tells the finance team).
+// Testimonies wall (sql/205): public list, the share form and, for the
+// pastoral team / super admin, hide/show and the monthly count.
+let testimonies = [];
+let tmFormOpen = false;
+let tmShowAll = false;
+let tmState = { status: '', msg: '' };
+let tmCounts = [];
+let tmModerator = false;
+
+function testimoniesBody() {
+  const t = tx();
+  const loc = lang === 'fr' ? 'fr-CA' : 'en-CA';
+  const list = tmShowAll ? testimonies : testimonies.slice(0, 9);
+  const card = (m) => `<article class="break-inside-avoid mb-5 rounded-2xl p-6 sm:p-7 ${m.status === 'hidden' ? 'opacity-50' : ''}" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(212, 175, 55, 0.18);">
+      <div class="font-heading text-5xl leading-none mb-2" style="color: ${GOLD};" aria-hidden="true">“</div>
+      <p class="text-white/85 text-[15px] leading-relaxed whitespace-pre-line">${esc(m.body)}</p>
+      <div class="mt-5 flex items-center justify-between gap-3 flex-wrap">
+        <div><div class="text-sm font-semibold" style="color: ${GOLD};">${esc(m.is_anonymous || !m.name ? t.tmAnonymous : m.name)}</div>
+        <div class="text-xs text-white/40">${esc(new Date(m.created_at).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }))}</div></div>
+        ${tmModerator ? `<button type="button" data-action="tm-toggle" data-id="${esc(m.id)}" data-to="${m.status === 'hidden' ? 'published' : 'hidden'}" class="text-xs font-semibold px-3 py-1.5 rounded-full border" style="border-color: rgba(212, 175, 55, 0.4); color: white;">${esc(m.status === 'hidden' ? t.tmShow : t.tmHide)}</button>` : ''}
+      </div>
+      ${m.status === 'hidden' ? `<div class="mt-2 text-xs text-rose-300">${esc(t.tmHidden)}</div>` : ''}
+    </article>`;
+  const form = tmFormOpen ? `<form data-el="testimony-form" class="max-w-2xl mx-auto mb-12 rounded-2xl p-6 sm:p-8 space-y-4" style="background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(212, 175, 55, 0.3);">
+      <label class="block"><span class="block text-sm font-semibold text-white mb-1.5">${esc(t.tmBody)}</span>
+        <textarea name="body" required minlength="10" maxlength="3000" rows="6" placeholder="${esc(t.tmBodyPh)}" class="w-full rounded-xl px-4 py-3 text-[15px] text-white bg-transparent border border-white/20 focus:outline-none focus:border-[#D4AF37]"></textarea></label>
+      <label class="block"><span class="block text-sm font-semibold text-white mb-1.5">${esc(t.tmName)}</span>
+        <input name="name" maxlength="80" placeholder="${esc(t.tmNamePh)}" class="w-full rounded-xl px-4 py-3 text-[15px] text-white bg-transparent border border-white/20 focus:outline-none focus:border-[#D4AF37]"></label>
+      <label class="flex items-center gap-2 text-sm text-white/80"><input type="checkbox" name="anonymous" class="w-4 h-4"> ${esc(t.tmAnon)}</label>
+      <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden">
+      ${tmState.msg ? `<p class="text-sm ${tmState.status === 'error' ? 'text-rose-300' : 'text-emerald-300'}">${esc(tmState.msg)}</p>` : ''}
+      <div class="flex gap-3 flex-wrap">
+        <button type="submit" ${tmState.status === 'sending' ? 'disabled' : ''} class="px-7 py-3 rounded-full font-semibold text-sm" style="${goldBtn}">${esc(tmState.status === 'sending' ? t.tmSending : t.tmSend)}</button>
+        <button type="button" data-action="tm-close" class="px-6 py-3 rounded-full font-semibold text-sm border border-white/25 text-white">${esc(t.tmCancel)}</button>
+      </div>
+    </form>` : `<div class="flex flex-col sm:flex-row items-center justify-center gap-3 mb-12">${tmState.status === 'done' ? `<p class="text-emerald-300 text-sm font-semibold">${esc(tmState.msg)}</p>` : ''}<button type="button" data-action="tm-open" class="px-8 py-3.5 rounded-full font-semibold text-sm sm:text-base transition-all duration-300 hover:brightness-110" style="${goldBtn}">${esc(t.tmShare)}</button></div>`;
+  const counts = tmModerator && tmCounts.length ? `<p class="text-center text-xs text-white/50 mb-8">${esc(t.tmMonth)} : ${tmCounts.slice(0, 6).map((c) => `${esc(new Date(`${c.month}T12:00:00`).toLocaleDateString(loc, { month: 'short', year: 'numeric' }))} ${c.received}`).join(' · ')}</p>` : '';
+  return `${form}${counts}${list.length ? `<div class="columns-1 md:columns-2 lg:columns-3 gap-5">${list.map(card).join('')}</div>` : `<p class="text-center text-white/60">${esc(t.tmNone)}</p>`}
+    ${testimonies.length > 9 ? `<div class="flex justify-center mt-6"><button type="button" data-action="tm-more" class="px-6 py-3 rounded-full font-semibold text-sm border border-white/25 text-white">${esc(tmShowAll ? t.tmLess : t.tmMore)}</button></div>` : ''}`;
+}
+
+function testimoniesSection() {
+  const t = tx();
+  return `<section id="testimonies" class="relative py-20 sm:py-28 overflow-hidden" style="background: ${DARK};">${glows}
+    <div class="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+      ${head({ k: t.tmKicker, title: t.tmTitle, sub: t.tmSub, light: true, subCls: 'text-white/60 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed' })}
+      <div data-slot="testimonies">${testimoniesBody()}</div>
+    </div></section>`;
+}
+
+async function loadTestimonies() {
+  const { data, error } = await supabase.from('testimonies').select('id, body, name, is_anonymous, status, created_at')
+    .order('created_at', { ascending: false }).limit(500).then((r) => r, () => ({ error: true }));
+  if (error) return;
+  testimonies = data || [];
+  if (tmModerator) {
+    const { data: counts } = await supabase.rpc('testimony_monthly_counts').then((r) => r, () => ({ data: [] }));
+    tmCounts = counts || [];
+  }
+  redraw('testimonies');
+}
+
+async function sendTestimony(form) {
+  const t = tx();
+  const body = form.body.value.trim();
+  if (body.length < 10) { tmState = { status: 'error', msg: t.tmTooShort }; redraw('testimonies'); return; }
+  const values = { body, name: form.name.value, anonymous: form.anonymous.checked };
+  tmState = { status: 'sending', msg: '' };
+  redraw('testimonies');
+  const { error } = await supabase.rpc('submit_testimony', {
+    p_body: values.body, p_is_anonymous: values.anonymous, p_name: values.anonymous ? null : values.name.trim() || null,
+    p_lang: lang, p_honeypot: form.website?.value || null,
+  }).then((r) => r, (e) => ({ error: e }));
+  if (error) {
+    tmState = { status: 'error', msg: error.message || String(error) };
+    redraw('testimonies');
+    const f = document.querySelector('[data-el="testimony-form"]');
+    if (f) { f.body.value = values.body; f.name.value = values.name; f.anonymous.checked = values.anonymous; }
+    return;
+  }
+  tmFormOpen = false;
+  tmState = { status: 'done', msg: t.tmThanks };
+  await loadTestimonies();
+}
+
 let taxFormOpen = false;
 let taxFormState = { status: '', msg: '' };
 function taxForm() {
@@ -785,7 +878,7 @@ function render() {
   document.title = 'VPD Ottawa';
   const root = document.getElementById('site-root');
   const y = window.scrollY;
-  root.innerHTML = `<div class="min-h-screen"><div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${events()}${upcoming()}${messages()}${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${membership()}${contact()}</main>${footer()}</div><div data-slot="popup">${popup()}</div><div data-slot="tax-form">${taxForm()}</div><div data-slot="chat">${chatWidget()}</div><button type="button" data-action="top" aria-label="${lang === 'fr' ? 'Haut de page' : 'Back to top'}" class="fixed bottom-8 right-8 w-12 h-12 bg-gold rounded-full flex items-center justify-center shadow-lg hover:shadow-xl hover:bg-gold-light transition-all z-40 opacity-0 scale-0">${icon('arrow-up', 'w-6 h-6 text-royal-900')}</button>${previewNotice()}`;
+  root.innerHTML = `<div class="min-h-screen"><div data-slot="header">${header()}</div><main>${hero()}${about()}${vision()}${events()}${upcoming()}${messages()}${live()}${gallery()}${community()}${leaders()}${team()}${books()}${donate()}${visit()}${membership()}${testimoniesSection()}${contact()}</main>${footer()}</div><div data-slot="popup">${popup()}</div><div data-slot="tax-form">${taxForm()}</div><div data-slot="chat">${chatWidget()}</div><button type="button" data-action="top" aria-label="${lang === 'fr' ? 'Haut de page' : 'Back to top'}" class="fixed bottom-8 right-8 w-12 h-12 bg-gold rounded-full flex items-center justify-center shadow-lg hover:shadow-xl hover:bg-gold-light transition-all z-40 opacity-0 scale-0">${icon('arrow-up', 'w-6 h-6 text-royal-900')}</button>${previewNotice()}`;
   if (y) window.scrollTo(0, y);
   onScroll();
   fitNav();
@@ -837,7 +930,7 @@ async function checkAdmin() {
   } catch { /* not signed in */ }
 }
 
-const SLOTS = { header, popup, 'tax-form': taxForm, chat: chatWidget, 'about-slides': aboutSlides, upcoming: upcomingBody, messages: messagesGrid, live: liveBody, 'live-head': liveHead, gallery: galleryBody, community: communityBody };
+const SLOTS = { testimonies: testimoniesBody, header, popup, 'tax-form': taxForm, chat: chatWidget, 'about-slides': aboutSlides, upcoming: upcomingBody, messages: messagesGrid, live: liveBody, 'live-head': liveHead, gallery: galleryBody, community: communityBody };
 function redraw(slot) {
   const el = document.querySelector(`[data-slot="${slot}"]`);
   if (!el) return;
@@ -899,12 +992,24 @@ function onClick(e) {
   } else if (action === 'chat-close') {
     chatOpen = false;
     redraw('chat');
+  } else if (action === 'tm-open') {
+    tmFormOpen = true; tmState = { status: '', msg: '' }; redraw('testimonies');
+    document.querySelector('[data-el="testimony-form"] textarea')?.focus();
+  } else if (action === 'tm-close') {
+    tmFormOpen = false; tmState = { status: '', msg: '' }; redraw('testimonies');
+  } else if (action === 'tm-more') {
+    tmShowAll = !tmShowAll; redraw('testimonies');
+  } else if (action === 'tm-toggle') {
+    const b = tg.closest('[data-action]');
+    supabase.rpc('set_testimony_status', { p_id: b.dataset.id, p_status: b.dataset.to }).then(() => loadTestimonies(), () => {});
   } else if (action === 'top') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
 
 function onSubmit(e) {
+  const tm = e.target.closest('[data-el="testimony-form"]');
+  if (tm) { e.preventDefault(); sendTestimony(tm); return; }
   const tax = e.target.closest('[data-el="tax-request"]');
   if (tax) { e.preventDefault(); sendTaxRequest(tax); return; }
   const form = e.target.closest('[data-el="chat-form"]');
@@ -1064,7 +1169,11 @@ async function main() {
   // The welcome box opens shortly after the page, as on the old site.
   if (!PREVIEW && C.popup.show !== 'no') setTimeout(() => { popupOpen = true; redraw('popup'); }, 650);
   refreshLive();
-  if (signedIn) checkAdmin();
+  loadTestimonies();
+  if (signedIn) {
+    checkAdmin();
+    supabase.rpc('can_moderate_testimonies').then(({ data }) => { if (data === true) { tmModerator = true; loadTestimonies(); } }, () => {});
+  }
   setInterval(() => { if (!document.hidden) refreshLive(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLive(); });
   supabase.functions.invoke('public-portal', { body: {} })
